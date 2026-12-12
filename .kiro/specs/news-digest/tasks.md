@@ -1,0 +1,106 @@
+# Implementation Plan
+
+各タスクはテストを先に書き（Red）、実装して通し（Green）、整える（Refactor）順で進める。
+完了したら `[ ]` を `[x]` に更新する。
+
+- [ ] 1. プロジェクト基盤のセットアップ
+  - `pyproject.toml` を作成（Python 3.12、src レイアウト、依存: feedparser / httpx / google-genai / pydantic / pyyaml / tenacity / python-dotenv、dev: pytest / pytest-asyncio / respx / ruff / mypy）
+  - ruff・mypy・pytest の設定を `pyproject.toml` に記載し、`uv.lock` を生成
+  - `src/briefbot/__init__.py`、空の `__main__.py`、`tests/` と `tests/fixtures/` を作成
+  - `.env.example`（`GEMINI_API_KEY` と Webhook 4 種）を作成
+  - `uv run pytest` / `ruff check` / `mypy src` が通ることを確認するスモークテストを追加
+  - _Requirements: 1.3_
+
+- [ ] 2. ドメインモデルと実行レポート
+- [ ] 2.1 ドメインモデルの実装
+  - `models.py` に `GenreId`、`FeedSource`、`Article`、`ScoredArticle`、`DigestItem` を pydantic で定義
+  - tz-aware な日時の強制、`importance` の 1〜5 制約をテスト
+  - _Requirements: 3.2, 5.5_
+- [ ] 2.2 RunReport とログのマスク
+  - `report.py` に `RunReport`（warn / error / count / summary / exit_code）を実装
+  - 終了コード（0 / 1 / 2）の判定をテスト
+  - API キー・Webhook URL をマスクする logging フィルタを実装し、マスクされることをテスト
+  - _Requirements: 9.3, 9.4, 9.5_
+
+- [ ] 3. 設定の読み込みと検証
+- [ ] 3.1 設定モデルとローダー
+  - `config.py` に `Settings` / `GenreConfig` / `FeedConfig` / `TopicConfig` / `AppConfig` と `load_config(config_dir)` を実装
+  - ジャンル別の `selection` 上書きのマージを実装
+  - 不正パターン（必須項目欠落・未定義ジャンル ID・URL 形式・`owner/repo` 形式・名前重複）で `ConfigError` がファイル名と項目を含むことをテスト
+  - _Requirements: 2.1, 2.2, 2.3, 2.6, 7.3_
+- [ ] 3.2 自動フィード展開
+  - `expand_feeds(config)` を実装（topic.feeds → lang-framework、github → releases.atom、community_feeds 有効時のみ Zenn / Qiita、無効なフィード・追跡対象の除外、同一 URL の統合）
+  - 各パターンをテスト
+  - _Requirements: 2.4, 2.5, 2.8_
+- [ ] 3.3 初期設定ファイルの作成
+  - `config/settings.yaml`・`genres.yaml`・`feeds.yaml`（調査済み候補すべて）・`topics.yaml`（Laravel / Python / TypeScript / Vue / Nuxt / PHP / Rust、Zenn・Qiita 名つき）を作成
+  - リポジトリ同梱の `config/` が `load_config` で検証を通ることをテスト
+  - _Requirements: 2.7, 2.8_
+
+- [ ] 4. URL 正規化と重複排除
+  - `urlnorm.py` に `normalize_url` と `dedup_by_url` を実装
+  - トラッキングパラメータ（utm_* / fbclid / gclid）・末尾スラッシュ・大文字小文字・フラグメント・クエリ順の差異をテスト
+  - 重複時に固定ジャンルフィード由来の記事が残ることをテスト
+  - _Requirements: 4.1, 4.2, 4.3_
+
+- [ ] 5. フィード収集
+- [ ] 5.1 フィード解析と記事抽出
+  - `tests/fixtures/` に RSS 2.0・Atom・RDF のサンプルを用意
+  - フィードのバイト列から `Article` を生成する関数を実装（published → updated の順で日時採用、HTML 除去、800 文字切り詰め、短い ID 採番）
+  - 収集ウィンドウの境界、日時欠落・URL 欠落の除外をテスト
+  - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5_
+- [ ] 5.2 並行取得とエラー処理
+  - `collect(feeds, window, report)` を httpx.AsyncClient で実装（同時接続数・タイムアウト・User-Agent）
+  - respx で一部失敗（タイムアウト / 404 / 解析不能）時に警告して継続すること、全失敗時に `CollectError` となることをテスト
+  - _Requirements: 3.6, 3.7, 3.8_
+
+- [ ] 6. LLM クライアント
+  - `retry.py` に一時的エラー向けの指数バックオフ再試行を実装
+  - `llm.py` に `LlmClient` プロトコル、`GeminiClient`（JSON スキーマ指定、呼び出し間隔の制御、再試行）、テスト用 `FakeLlmClient` を実装
+  - 呼び出し間隔の待機・再試行回数・スキーマ不適合時の例外をテスト（SDK はモック）
+  - 実装時点で無料枠で利用可能な最新モデルを確認し、`settings.yaml` の既定値に設定
+  - _Requirements: 5.2, 5.9, 5.11, 9.1_
+
+- [ ] 7. Gemini 分析
+- [ ] 7.1 第 1 段: 採点（score）
+  - `analyzer.score` を実装（バッチ分割、ID・タイトル・概要・フィード名・固定ジャンルによる入力、URL を渡さない、ジャンル定義・追跡対象・重要度基準・除外基準を含むプロンプト）
+  - FakeLlmClient で、固定ジャンル優先・excluded 除外・sufficient=false 除外・存在しない ID 破棄・バッチ失敗時の除外と error 記録をテスト
+  - _Requirements: 5.1, 5.3, 5.4, 5.5, 5.6, 5.10, 6.3, 6.4, 9.2_
+- [ ] 7.2 候補の選定
+  - `selector.select_candidates` と `limit_digests` を実装
+  - 閾値・`max_items × 3` の候補上限・最終上限・重要度 → 公開日時の並び順・ジャンル別上書きをテスト
+  - _Requirements: 7.1, 7.2, 7.3_
+- [ ] 7.3 第 2 段: グループ化と要約（digest）
+  - `analyzer.digest` を実装（入力情報のみに基づく日本語 200 文字以内の要約を指示するプロンプト）
+  - URL・配信元・公開日時・重要度を代表記事の元データから付与することをテスト
+  - 存在しない ID の破棄、ID の重複所属の解消、空要約の破棄、200 文字超の切り詰め、失敗時の error 記録をテスト
+  - _Requirements: 5.7, 5.8, 6.1, 6.2, 6.3, 6.5, 9.2_
+
+- [ ] 8. Discord 通知
+- [ ] 8.1 メッセージ組み立て
+  - DigestItem から Webhook ペイロード（見出し content、Embed: タイトル・URL・要約・配信元・重要度★・公開日時・色）を生成する関数を実装
+  - Embed 10 件 / 合計 6000 文字 / タイトル 256 文字の制限に従う分割をテスト
+  - _Requirements: 8.3, 8.4_
+- [ ] 8.2 Webhook 送信とドライラン
+  - `DiscordWebhookNotifier` を実装（環境変数から URL 取得、未設定時スキップ・警告、429 の retry_after 待機、5xx 再試行、最終失敗時の error 記録、0 件時は投稿しない）
+  - `DryRunNotifier` を実装（標準出力へ整形表示）
+  - respx で各ケースをテスト
+  - _Requirements: 1.4, 8.1, 8.2, 8.5, 8.6, 8.7, 8.8_
+
+- [ ] 9. パイプラインと CLI
+- [ ] 9.1 パイプライン統合
+  - `pipeline.run` を実装（設定読み込み → 収集 → 重複排除 → score → 選定 → digest → 上限適用 → 通知 → サマリー出力）
+  - `GEMINI_API_KEY` 未設定・設定エラー時に収集前に終了コード 2 で終了することをテスト
+  - フィクスチャフィード + FakeLlmClient + DryRunNotifier による統合テストで、出力内容・件数集計・終了コードを検証
+  - _Requirements: 2.6, 3.7, 9.2, 9.3, 9.4_
+- [ ] 9.2 CLI エントリーポイント
+  - `__main__.py` に `--dry-run` / `--config-dir` / `--window-hours` / `--log-level` を実装し、`.env` を読み込む
+  - 引数の解釈と終了コードの受け渡しをテスト
+  - _Requirements: 1.3, 1.4_
+
+- [ ] 10. GitHub Actions ワークフロー
+  - `.github/workflows/news-digest.yml` を作成（cron `0 21 * * *` / `0 9 * * *`、`workflow_dispatch` の dry_run 入力、concurrency、timeout、uv セットアップ、Secrets の受け渡し）
+  - アクションのバージョンを最新安定版に固定
+  - `.github/workflows/ci.yml` を作成（push / PR 時に ruff・mypy・pytest を実行）
+  - `README.md` にセットアップ手順（必要な Secrets、Webhook の作成方法、ローカル実行方法、追跡対象の変更方法）を追記
+  - _Requirements: 1.1, 1.2, 2.5_
