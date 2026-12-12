@@ -9,7 +9,7 @@ GenreId = Literal["it-security", "lang-framework", "economy", "society"]
 
 GENRE_IDS: Final[tuple[GenreId, ...]] = get_args(GenreId)
 
-FeedGenre = GenreId | Literal["auto"]
+FeedGenre = Literal["it-security", "lang-framework", "economy", "society", "auto"]
 """フィードのジャンル。`auto` は総合フィード（Gemini がジャンルを判定する）。"""
 
 FeedOrigin = Literal["feed", "topic", "github", "community"]

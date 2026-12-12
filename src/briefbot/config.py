@@ -1,0 +1,248 @@
+"""設定ファイル（config/*.yaml）の読み込み・検証と、追跡対象からの自動フィード展開。"""
+
+from collections.abc import Iterable
+from pathlib import Path
+from typing import Annotated, Any, Final
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, ValidationError
+
+from briefbot.models import FeedGenre, GenreId, Importance
+
+SETTINGS_FILE: Final = "settings.yaml"
+GENRES_FILE: Final = "genres.yaml"
+FEEDS_FILE: Final = "feeds.yaml"
+TOPICS_FILE: Final = "topics.yaml"
+
+TOPIC_GENRE: Final[GenreId] = "lang-framework"
+"""追跡対象から生成したフィードに割り当てるジャンル。"""
+
+NonEmptyStr = Annotated[str, Field(min_length=1)]
+GithubRepo = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$")]
+"""`owner/repo` 形式の GitHub リポジトリ。"""
+CommunityTag = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")]
+"""Zenn のトピック名 / Qiita のタグ名。"""
+EnvVarName = Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9_]*$")]
+
+
+class ConfigError(Exception):
+    """設定ファイルが不正。`problems` に「ファイル名: 項目パス: 理由」形式の問題を列挙する。"""
+
+    def __init__(self, problems: Iterable[str]) -> None:
+        self.problems = list(problems)
+        super().__init__("設定ファイルが不正です:\n" + "\n".join(f"  - {p}" for p in self.problems))
+
+
+class _ConfigModel(BaseModel):
+    # 項目名の打ち間違いを検出するため、未知の項目は拒否する
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+# --- settings.yaml -------------------------------------------------------------------------
+
+
+class FetchSettings(_ConfigModel):
+    timeout_seconds: float = Field(default=15, gt=0)
+    concurrency: int = Field(default=10, ge=1)
+
+
+class GeminiSettings(_ConfigModel):
+    model: NonEmptyStr = "gemini-2.5-flash"
+    temperature: float = Field(default=0.2, ge=0, le=2)
+    batch_size: int = Field(default=40, ge=1)
+    min_interval_seconds: float = Field(default=6, ge=0)
+    max_retries: int = Field(default=4, ge=0)
+
+
+class SelectionRule(_ConfigModel):
+    """通知対象の選定条件。"""
+
+    threshold: Importance = 4
+    max_items: int = Field(default=10, ge=1)
+
+
+class SelectionOverride(_ConfigModel):
+    """ジャンル別の選定条件の上書き（指定した項目のみ上書きする）。"""
+
+    threshold: Importance | None = None
+    max_items: int | None = Field(default=None, ge=1)
+
+
+class CommunityFeedsSettings(_ConfigModel):
+    enabled: bool = False
+
+
+class Settings(_ConfigModel):
+    """実行パラメータ（settings.yaml）。省略した項目は既定値を使う。"""
+
+    timezone: NonEmptyStr = "Asia/Tokyo"
+    window_hours: int = Field(default=12, ge=1)
+    fetch: FetchSettings = FetchSettings()
+    gemini: GeminiSettings = GeminiSettings()
+    selection: SelectionRule = SelectionRule()
+    summary_max_chars: int = Field(default=200, ge=1)
+    community_feeds: CommunityFeedsSettings = CommunityFeedsSettings()
+
+
+# --- genres.yaml / feeds.yaml / topics.yaml ------------------------------------------------
+
+
+class GenreConfig(_ConfigModel):
+    id: GenreId
+    name: NonEmptyStr
+    description: NonEmptyStr
+    webhook_env: EnvVarName
+    selection: SelectionOverride | None = None
+
+
+class FeedConfig(_ConfigModel):
+    name: NonEmptyStr
+    url: HttpUrl
+    genre: FeedGenre
+    """固定ジャンルの ID、または総合フィードを表す `auto`。"""
+    enabled: bool = True
+
+
+class TopicConfig(_ConfigModel):
+    name: NonEmptyStr
+    keywords: list[NonEmptyStr] = Field(default_factory=list)
+    feeds: list[HttpUrl] = Field(default_factory=list)
+    github: GithubRepo | None = None
+    zenn: CommunityTag | None = None
+    qiita: CommunityTag | None = None
+    enabled: bool = True
+
+
+class _GenresFile(_ConfigModel):
+    genres: list[GenreConfig]
+
+
+class _FeedsFile(_ConfigModel):
+    feeds: list[FeedConfig]
+
+
+class _TopicsFile(_ConfigModel):
+    topics: list[TopicConfig]
+
+
+class AppConfig(_ConfigModel):
+    """検証済みの設定一式。"""
+
+    settings: Settings
+    genres: list[GenreConfig]
+    feeds: list[FeedConfig]
+    topics: list[TopicConfig]
+
+    def genre(self, genre_id: GenreId) -> GenreConfig:
+        for genre in self.genres:
+            if genre.id == genre_id:
+                return genre
+        raise KeyError(genre_id)
+
+    def selection_rules(self) -> dict[GenreId, SelectionRule]:
+        """ジャンルごとの選定条件（全体の既定値にジャンル別の上書きをマージしたもの）。"""
+        base = self.settings.selection
+        rules: dict[GenreId, SelectionRule] = {}
+        for genre in self.genres:
+            override = genre.selection.model_dump(exclude_none=True) if genre.selection else {}
+            rules[genre.id] = base.model_copy(update=override)
+        return rules
+
+
+# --- 読み込み ------------------------------------------------------------------------------
+
+
+def _read_yaml(path: Path, problems: list[str]) -> Any:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        problems.append(f"{path.name}: ファイルが見つかりません（{path}）")
+        return None
+    except OSError as exc:
+        problems.append(f"{path.name}: ファイルを読み込めません: {exc}")
+        return None
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        problems.append(f"{path.name}: YAML の構文が不正です: {exc}")
+        return None
+    return {} if data is None else data
+
+
+def _format_loc(loc: tuple[int | str, ...]) -> str:
+    return ".".join(str(part) for part in loc) or "(root)"
+
+
+def _validate[M: BaseModel](model: type[M], path: Path, problems: list[str]) -> M | None:
+    data = _read_yaml(path, problems)
+    if data is None:
+        return None
+    try:
+        return model.model_validate(data)
+    except ValidationError as exc:
+        problems.extend(
+            f"{path.name}: {_format_loc(err['loc'])}: {err['msg']}" for err in exc.errors()
+        )
+        return None
+
+
+def _check_duplicates(
+    file_name: str, section: str, field: str, values: Iterable[str], problems: list[str]
+) -> None:
+    seen: set[str] = set()
+    for index, value in enumerate(values):
+        if value in seen:
+            problems.append(f"{file_name}: {section}.{index}.{field}: '{value}' が重複しています")
+        seen.add(value)
+
+
+def load_config(config_dir: Path) -> AppConfig:
+    """`config_dir` 配下の設定ファイルを読み込み・検証する。
+
+    不正な箇所が 1 つでもあれば、すべての問題を集めて `ConfigError` を送出する。
+    """
+    problems: list[str] = []
+    settings = _validate(Settings, config_dir / SETTINGS_FILE, problems)
+    genres_file = _validate(_GenresFile, config_dir / GENRES_FILE, problems)
+    feeds_file = _validate(_FeedsFile, config_dir / FEEDS_FILE, problems)
+    topics_file = _validate(_TopicsFile, config_dir / TOPICS_FILE, problems)
+
+    if genres_file is not None:
+        _check_duplicates(GENRES_FILE, "genres", "id", (g.id for g in genres_file.genres), problems)
+    if feeds_file is not None:
+        _check_duplicates(FEEDS_FILE, "feeds", "name", (f.name for f in feeds_file.feeds), problems)
+    if topics_file is not None:
+        _check_duplicates(
+            TOPICS_FILE, "topics", "name", (t.name for t in topics_file.topics), problems
+        )
+
+    if genres_file is not None:
+        defined = {g.id for g in genres_file.genres}
+        if feeds_file is not None:
+            for index, feed in enumerate(feeds_file.feeds):
+                if feed.genre != "auto" and feed.genre not in defined:
+                    problems.append(
+                        f"{FEEDS_FILE}: feeds.{index}.genre: ジャンル '{feed.genre}' は "
+                        f"{GENRES_FILE} に定義されていません"
+                    )
+        if topics_file is not None and topics_file.topics and TOPIC_GENRE not in defined:
+            problems.append(
+                f"{TOPICS_FILE}: topics: 追跡対象を使うにはジャンル '{TOPIC_GENRE}' を "
+                f"{GENRES_FILE} に定義してください"
+            )
+
+    if (
+        problems
+        or settings is None
+        or genres_file is None
+        or feeds_file is None
+        or topics_file is None
+    ):
+        raise ConfigError(problems)
+
+    return AppConfig(
+        settings=settings,
+        genres=genres_file.genres,
+        feeds=feeds_file.feeds,
+        topics=topics_file.topics,
+    )

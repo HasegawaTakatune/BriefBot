@@ -23,7 +23,7 @@
   - _Requirements: 9.3, 9.4, 9.5_
 
 - [ ] 3. 設定の読み込みと検証
-- [ ] 3.1 設定モデルとローダー
+- [x] 3.1 設定モデルとローダー
   - `config.py` に `Settings` / `GenreConfig` / `FeedConfig` / `TopicConfig` / `AppConfig` と `load_config(config_dir)` を実装
   - ジャンル別の `selection` 上書きのマージを実装
   - 不正パターン（必須項目欠落・未定義ジャンル ID・URL 形式・`owner/repo` 形式・名前重複）で `ConfigError` がファイル名と項目を含むことをテスト
