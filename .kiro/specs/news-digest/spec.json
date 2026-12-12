@@ -1,6 +1,6 @@
 {
   "feature": "news-digest",
   "description": "RSSでニュースを収集し、Geminiで重要度付け・ジャンル判定・重複排除・要約を行い、ジャンル別のDiscordチャンネルへWebhookで通知する定期バッチ",
-  "phase": "tasks-generated",
-  "approvals": { "requirements": true, "design": true, "tasks": false }
+  "phase": "tasks-approved",
+  "approvals": { "requirements": true, "design": true, "tasks": true }
 }

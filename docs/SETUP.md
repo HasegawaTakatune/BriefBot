@@ -1,0 +1,131 @@
+# セットアップ手順書（人が行う作業）
+
+BriefBot を動かすために、人の手で行う必要がある最低限の作業をまとめます。
+所要時間の目安: 15〜20 分
+
+| # | 作業 | 必要なもの |
+|---|---|---|
+| 1 | Gemini API キーの取得 | Google アカウント |
+| 2 | Discord チャンネルと Webhook の作成 | Discord サーバーの管理権限 |
+| 3 | GitHub Secrets の登録 | リポジトリの管理権限 |
+| 4 | 動作確認（ドライラン → 本番） | — |
+| 5 | （任意）ローカル実行の準備 | Python 3.12 / uv |
+
+---
+
+## 1. Gemini API キーの取得
+
+1. [Google AI Studio の API キー画面](https://aistudio.google.com/apikey) を開き、Google アカウントでログインする
+2. 「API キーを作成」をクリックし、表示されたキーをコピーする
+3. キーは手順 3 で使うので、安全な場所に一時的に控えておく
+
+> **注意**
+> - 無料枠の範囲で利用します。課金（請求先アカウント）の設定は不要です
+> - 無料枠では、送信した内容が Google のサービス改善に利用される場合があります（公開ニュースのみを送るため問題ない想定です）
+> - キーは他人に見せない・コミットしないでください
+
+---
+
+## 2. Discord チャンネルと Webhook の作成
+
+### 2-1. チャンネルを 4 つ作成する
+通知先のサーバーに、以下のテキストチャンネルを作成します（チャンネル名は自由）。
+
+| ジャンル | チャンネル名の例 | 対応する Secret 名 |
+|---|---|---|
+| IT・ITエンジニア・脆弱性 | `#it-security` | `DISCORD_WEBHOOK_IT_SECURITY` |
+| 言語・フレームワーク | `#lang-framework` | `DISCORD_WEBHOOK_LANG_FRAMEWORK` |
+| 経済 | `#economy` | `DISCORD_WEBHOOK_ECONOMY` |
+| 政治・国内・国際 | `#society` | `DISCORD_WEBHOOK_SOCIETY` |
+
+### 2-2. 各チャンネルに Webhook を作成する
+チャンネルごとに以下を繰り返します。
+
+1. チャンネル名の右の ⚙（チャンネルの編集）をクリック
+2. 「連携サービス」→「ウェブフック」→「新しいウェブフック」
+3. 名前を `BriefBot` などに変更（任意でアイコンも設定）
+4. 「ウェブフック URL をコピー」をクリックし、上の表の Secret 名とセットで控える
+
+> **注意**: Webhook URL を知っている人は誰でもそのチャンネルに投稿できます。外部に漏らさないでください。
+> 漏れた場合は同じ画面で Webhook を削除し、作り直してください。
+
+---
+
+## 3. GitHub Secrets の登録
+
+1. GitHub でリポジトリ（BriefBot）を開く
+2. 「Settings」→「Secrets and variables」→「Actions」
+3. 「New repository secret」から以下の 5 つを登録する
+
+| Name | Secret（値） |
+|---|---|
+| `GEMINI_API_KEY` | 手順 1 の API キー |
+| `DISCORD_WEBHOOK_IT_SECURITY` | 手順 2 の Webhook URL |
+| `DISCORD_WEBHOOK_LANG_FRAMEWORK` | 〃 |
+| `DISCORD_WEBHOOK_ECONOMY` | 〃 |
+| `DISCORD_WEBHOOK_SOCIETY` | 〃 |
+
+<details>
+<summary>コマンドで登録する場合（GitHub CLI）</summary>
+
+```bash
+gh secret set GEMINI_API_KEY
+gh secret set DISCORD_WEBHOOK_IT_SECURITY
+gh secret set DISCORD_WEBHOOK_LANG_FRAMEWORK
+gh secret set DISCORD_WEBHOOK_ECONOMY
+gh secret set DISCORD_WEBHOOK_SOCIETY
+```
+それぞれ実行すると値の入力を求められるので、貼り付けて Enter。
+</details>
+
+---
+
+## 4. 動作確認
+
+> 実装（`.github/workflows/news-digest.yml`）が main ブランチにマージされた後に行います。
+
+1. リポジトリの「Actions」タブ →「news-digest」ワークフローを選択
+2. 「Run workflow」→ **`dry_run` にチェック**して実行
+3. 実行ログに投稿予定の内容が出力され、ジョブが成功（緑）になることを確認
+4. 問題なければ、`dry_run` のチェックを**外して**もう一度実行し、Discord の 4 チャンネルに投稿されることを確認
+
+以降は毎日 JST 6:00 / 18:00 に自動実行されます（GitHub 側の混雑により数分〜数十分遅れることがあります）。
+
+### 失敗したとき
+- ジョブが失敗するとリポジトリ所有者に GitHub からメール通知が届きます
+- 「Actions」タブで該当の実行を開き、ログの最後に出るサマリー（エラー件数・内容）を確認してください
+
+| よくある原因 | 対処 |
+|---|---|
+| 終了コード 2（設定エラー） | `config/*.yaml` の記述ミス、または `GEMINI_API_KEY` 未登録 |
+| 特定ジャンルだけ投稿されない | 該当の Webhook Secret の登録漏れ・URL の誤り |
+| Gemini の 429 エラーが続く | 無料枠の上限。`config/settings.yaml` の `batch_size` を増やす / `min_interval_seconds` を延ばす |
+
+---
+
+## 5. （任意）ローカル実行の準備
+
+1. [uv をインストール](https://docs.astral.sh/uv/getting-started/installation/)
+2. リポジトリ直下で `.env.example` をコピーして `.env` を作り、手順 1・2 の値を記入（`.env` はコミットされません）
+3. 以下を実行
+   ```bash
+   uv sync
+   uv run python -m briefbot --dry-run   # Discord に投稿せず内容を確認
+   uv run python -m briefbot             # 実際に投稿
+   ```
+
+---
+
+## 運用: 追跡する言語・フレームワークを変更する
+
+`config/topics.yaml` を編集して main にコミットするだけで、次回実行から反映されます。
+
+```yaml
+  - name: Go                       # 追加例
+    keywords: [Go, Golang]
+    feeds: ["https://go.dev/blog/feed.atom"]
+    github: golang/go             # 任意: リリース情報を自動収集
+    zenn: go                      # 任意: community_feeds 有効時のみ使用
+    qiita: go
+```
+一時的に止めたい場合は `enabled: false` を追加します。
