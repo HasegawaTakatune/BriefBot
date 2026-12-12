@@ -3,7 +3,7 @@
 各タスクはテストを先に書き（Red）、実装して通し（Green）、整える（Refactor）順で進める。
 完了したら `[ ]` を `[x]` に更新する。
 
-- [ ] 1. プロジェクト基盤のセットアップ
+- [x] 1. プロジェクト基盤のセットアップ
   - `pyproject.toml` を作成（Python 3.12、src レイアウト、依存: feedparser / httpx / google-genai / pydantic / pyyaml / tenacity / python-dotenv、dev: pytest / pytest-asyncio / respx / ruff / mypy）
   - ruff・mypy・pytest の設定を `pyproject.toml` に記載し、`uv.lock` を生成
   - `src/briefbot/__init__.py`、空の `__main__.py`、`tests/` と `tests/fixtures/` を作成
