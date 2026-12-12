@@ -37,7 +37,7 @@
   - リポジトリ同梱の `config/` が `load_config` で検証を通ることをテスト
   - _Requirements: 2.7, 2.8_
 
-- [ ] 4. URL 正規化と重複排除
+- [x] 4. URL 正規化と重複排除
   - `urlnorm.py` に `normalize_url` と `dedup_by_url` を実装
   - トラッキングパラメータ（utm_* / fbclid / gclid）・末尾スラッシュ・大文字小文字・フラグメント・クエリ順の差異をテスト
   - 重複時に固定ジャンルフィード由来の記事が残ることをテスト
