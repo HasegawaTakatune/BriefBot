@@ -12,7 +12,7 @@
   - _Requirements: 1.3_
 
 - [ ] 2. ドメインモデルと実行レポート
-- [ ] 2.1 ドメインモデルの実装
+- [x] 2.1 ドメインモデルの実装
   - `models.py` に `GenreId`、`FeedSource`、`Article`、`ScoredArticle`、`DigestItem` を pydantic で定義
   - tz-aware な日時の強制、`importance` の 1〜5 制約をテスト
   - _Requirements: 3.2, 5.5_
