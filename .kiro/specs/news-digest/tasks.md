@@ -11,12 +11,12 @@
   - `uv run pytest` / `ruff check` / `mypy src` が通ることを確認するスモークテストを追加
   - _Requirements: 1.3_
 
-- [ ] 2. ドメインモデルと実行レポート
+- [x] 2. ドメインモデルと実行レポート
 - [x] 2.1 ドメインモデルの実装
   - `models.py` に `GenreId`、`FeedSource`、`Article`、`ScoredArticle`、`DigestItem` を pydantic で定義
   - tz-aware な日時の強制、`importance` の 1〜5 制約をテスト
   - _Requirements: 3.2, 5.5_
-- [ ] 2.2 RunReport とログのマスク
+- [x] 2.2 RunReport とログのマスク
   - `report.py` に `RunReport`（warn / error / count / summary / exit_code）を実装
   - 終了コード（0 / 1 / 2）の判定をテスト
   - API キー・Webhook URL をマスクする logging フィルタを実装し、マスクされることをテスト
