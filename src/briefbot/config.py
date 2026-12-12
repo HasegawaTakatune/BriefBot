@@ -7,7 +7,7 @@ from typing import Annotated, Any, Final
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, ValidationError
 
-from briefbot.models import FeedGenre, GenreId, Importance
+from briefbot.models import FeedGenre, FeedSource, GenreId, Importance
 
 SETTINGS_FILE: Final = "settings.yaml"
 GENRES_FILE: Final = "genres.yaml"
@@ -246,3 +246,74 @@ def load_config(config_dir: Path) -> AppConfig:
         feeds=feeds_file.feeds,
         topics=topics_file.topics,
     )
+
+
+# --- 自動フィード展開 ----------------------------------------------------------------------
+
+GITHUB_RELEASES_URL: Final = "https://github.com/{repo}/releases.atom"
+ZENN_TOPIC_URL: Final = "https://zenn.dev/topics/{tag}/feed"
+QIITA_TAG_URL: Final = "https://qiita.com/tags/{tag}/feed"
+
+
+def _topic_sources(topic: TopicConfig, community: bool) -> list[FeedSource]:
+    sources = [
+        FeedSource(name=f"{topic.name} ({url.host})", url=url, genre=TOPIC_GENRE, origin="topic")
+        for url in topic.feeds
+    ]
+    if topic.github:
+        sources.append(
+            FeedSource.model_validate(
+                {
+                    "name": f"{topic.name} Releases (GitHub)",
+                    "url": GITHUB_RELEASES_URL.format(repo=topic.github),
+                    "genre": TOPIC_GENRE,
+                    "origin": "github",
+                }
+            )
+        )
+    if community:
+        for site, template, tag in (
+            ("Zenn", ZENN_TOPIC_URL, topic.zenn),
+            ("Qiita", QIITA_TAG_URL, topic.qiita),
+        ):
+            if tag:
+                sources.append(
+                    FeedSource.model_validate(
+                        {
+                            "name": f"{site}: {topic.name}",
+                            "url": template.format(tag=tag),
+                            "genre": TOPIC_GENRE,
+                            "origin": "community",
+                        }
+                    )
+                )
+    return sources
+
+
+def expand_feeds(config: AppConfig) -> list[FeedSource]:
+    """収集対象のフィード一覧を作る。
+
+    - feeds.yaml の有効なフィード
+    - 有効な追跡対象の公式フィード（`lang-framework` 固定）と GitHub Releases の Atom
+    - `community_feeds.enabled` が true の場合のみ、Zenn / Qiita のフィード
+
+    同一 URL のフィードは 1 つにまとめる（先に現れたものを残すが、総合フィード（auto）よりも
+    固定ジャンルのフィードを優先する）。
+    """
+    candidates = [
+        FeedSource(name=feed.name, url=feed.url, genre=feed.genre, origin="feed")
+        for feed in config.feeds
+        if feed.enabled
+    ]
+    community = config.settings.community_feeds.enabled
+    for topic in config.topics:
+        if topic.enabled:
+            candidates.extend(_topic_sources(topic, community))
+
+    merged: dict[str, FeedSource] = {}
+    for source in candidates:
+        key = str(source.url)
+        existing = merged.get(key)
+        if existing is None or (existing.genre == "auto" and source.genre != "auto"):
+            merged[key] = source
+    return list(merged.values())

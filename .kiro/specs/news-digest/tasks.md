@@ -28,7 +28,7 @@
   - ジャンル別の `selection` 上書きのマージを実装
   - 不正パターン（必須項目欠落・未定義ジャンル ID・URL 形式・`owner/repo` 形式・名前重複）で `ConfigError` がファイル名と項目を含むことをテスト
   - _Requirements: 2.1, 2.2, 2.3, 2.6, 7.3_
-- [ ] 3.2 自動フィード展開
+- [x] 3.2 自動フィード展開
   - `expand_feeds(config)` を実装（topic.feeds → lang-framework、github → releases.atom、community_feeds 有効時のみ Zenn / Qiita、無効なフィード・追跡対象の除外、同一 URL の統合）
   - 各パターンをテスト
   - _Requirements: 2.4, 2.5, 2.8_
