@@ -1,0 +1,14 @@
+{
+  "enabled": false,
+  "name": "Spec Task Sync",
+  "description": "ソース変更時に、関連スペックの tasks.md の進捗とズレがないか確認する（必要に応じて enabled を true に）",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": ["src/**/*"]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "変更されたファイルに関連する .kiro/specs/*/tasks.md を確認し、完了したタスクのチェック状態や design.md との乖離があれば報告してください。"
+  }
+}
