@@ -102,5 +102,6 @@
   - `.github/workflows/news-digest.yml` を作成（cron `0 21 * * *` / `0 9 * * *`、`workflow_dispatch` の dry_run 入力、concurrency、timeout、uv セットアップ、Secrets の受け渡し）
   - アクションのバージョンを最新安定版に固定
   - `.github/workflows/ci.yml` を作成（push / PR 時に ruff・mypy・pytest を実行）
+    - ※ ci.yml はタスク 1〜4 の PR で前倒し作成済み
   - `README.md` にセットアップ手順（必要な Secrets、Webhook の作成方法、ローカル実行方法、追跡対象の変更方法）を追記
   - _Requirements: 1.1, 1.2, 2.5_
