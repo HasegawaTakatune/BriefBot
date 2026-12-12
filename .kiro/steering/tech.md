@@ -4,26 +4,54 @@ inclusion: always
 
 # Technology Stack
 
-> 技術スタック・開発ルールを定義します。
-
 ## 言語 / ランタイム
-<!-- TODO: 例) TypeScript / Node.js 22 -->
+- Python 3.12
+- パッケージ管理: [uv](https://docs.astral.sh/uv/)（`pyproject.toml` + `uv.lock`）
 
-## フレームワーク・主要ライブラリ
-<!-- TODO -->
+## 主要ライブラリ
+| 用途 | ライブラリ |
+|---|---|
+| RSS/Atom 解析 | `feedparser` |
+| HTTP 通信 | `httpx` |
+| Gemini API | `google-genai`（公式 SDK） |
+| 設定・データ検証 | `pydantic` |
+| テスト | `pytest` |
+| Lint / Format | `ruff` |
+| 型チェック | `mypy` |
 
-## 外部サービス / API
-<!-- TODO -->
+## 外部サービス
+- **Gemini API**（無料枠の範囲内で利用）
+  - 記事は 1 件ずつではなく **まとめて送る**（無料枠のレート制限対策）
+  - 使用モデルは設計フェーズで決定し、設定で切り替え可能にする
+- **Discord Webhook**（Bot は使わない）
+  - ジャンルごとのチャンネルに 1 つずつ Webhook URL を発行
+- **GitHub Actions**（実行基盤）
+  - 毎日 JST 6:00 / 18:00 に実行（cron は UTC 指定: `0 21 * * *` / `0 9 * * *`）
+  - 手動実行用に `workflow_dispatch` も用意する
+
+## 秘密情報
+- API キーと Webhook URL は **GitHub Secrets** で管理し、環境変数で受け取る
+- ローカル開発では `.env` を使う（コミット禁止、`.env.example` のみコミット）
 
 ## 開発コマンド
 ```bash
-# TODO: install / dev / test / lint / build
+uv sync                    # 依存関係のインストール
+uv run python -m briefbot  # ローカル実行
+uv run pytest              # テスト
+uv run ruff check .        # Lint
+uv run ruff format .       # Format
+uv run mypy src            # 型チェック
 ```
 
 ## コーディング規約
+- 型ヒントを必ず付ける
+- 外部 I/O（RSS・Gemini・Discord）はインターフェースで分離し、テストではモックに差し替える
 - 小さく、テスト可能な単位で実装する
-- 既存のパターン・命名規則に従う
-- 秘密情報（API キー等）はコミットしない（`.env` を使用）
+- 秘密情報をログに出力しない
 
 ## テスト方針
-<!-- TODO: 使用するテストフレームワーク、カバレッジ方針 -->
+- `pytest` によるユニットテストを基本とする
+- テストで外部 API を実際に呼ばない（フィクスチャの RSS・モックレスポンスを使う）
+
+## 設計上の決定事項
+- 重複排除は **1 回の実行で収集した記事の範囲内のみ** で行う（実行をまたいだ投稿履歴は保持しない）

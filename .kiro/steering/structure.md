@@ -4,19 +4,29 @@ inclusion: always
 
 # Project Structure
 
-> ディレクトリ構成と配置ルールを定義します。
-
 ```
 BriefBot/
+├── .github/workflows/    # GitHub Actions（定期実行）
 ├── .kiro/
-│   ├── steering/     # プロジェクト全体の前提知識（product / tech / structure）
-│   ├── specs/        # 機能ごとのスペック（requirements / design / tasks）
-│   ├── templates/    # スペック文書のテンプレート
-│   └── hooks/        # Kiro エージェントフック
-├── .claude/commands/ # Claude Code 用スペック駆動コマンド
-└── src/              # TODO: アプリケーションコード
+│   ├── steering/         # プロジェクト全体の前提知識
+│   ├── specs/            # 機能ごとのスペック
+│   ├── templates/        # スペック文書テンプレート
+│   └── hooks/            # Kiro エージェントフック
+├── .claude/commands/     # Claude Code 用スペック駆動コマンド
+├── config/               # フィード一覧・ジャンル定義などの設定ファイル
+├── src/briefbot/         # アプリケーションコード
+│   └── __main__.py       # エントリーポイント
+├── tests/                # pytest（src と同じ構成でミラー）
+│   └── fixtures/         # テスト用 RSS・API レスポンス
+├── pyproject.toml
+└── .env.example
 ```
+
+src/briefbot/ 内のモジュール分割は設計フェーズ（design.md）で決定する。
 
 ## 命名規則
 - スペックディレクトリ: `.kiro/specs/<feature-name>/`（kebab-case）
-<!-- TODO: ファイル・モジュールの命名規則 -->
+- Python モジュール・関数・変数: `snake_case`
+- クラス: `PascalCase`
+- 定数: `UPPER_SNAKE_CASE`
+- テストファイル: `tests/test_<module>.py`
