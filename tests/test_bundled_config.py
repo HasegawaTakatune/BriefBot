@@ -1,0 +1,119 @@
+"""リポジトリ同梱の config/ のテスト。"""
+
+from pathlib import Path
+
+import pytest
+
+from briefbot.config import AppConfig, expand_feeds, load_config
+
+CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
+
+EXPECTED_FEEDS: dict[str, str] = {
+    # it-security
+    "https://rss.itmedia.co.jp/rss/2.0/news_bursts.xml": "it-security",
+    "https://www.publickey1.jp/atom.xml": "it-security",
+    "https://gihyo.jp/feed/rss2": "it-security",
+    "https://b.hatena.ne.jp/hotentry/it.rss": "it-security",
+    "https://jvn.jp/rss/jvn.rdf": "it-security",
+    "https://www.jpcert.or.jp/rss/jpcert.rdf": "it-security",
+    "https://www.security-next.com/feed": "it-security",
+    # 総合フィード
+    "https://feed.infoq.com/": "auto",
+    "https://hnrss.org/frontpage?points=200": "auto",
+    "https://dev.to/feed": "auto",
+    "https://github.blog/feed/": "auto",
+    "https://github.blog/changelog/feed/": "auto",
+    "https://blog.jetbrains.com/feed/": "auto",
+    # economy
+    "https://www.nhk.or.jp/rss/news/cat5.xml": "economy",
+    "https://news.yahoo.co.jp/rss/topics/business.xml": "economy",
+    # society
+    "https://www.nhk.or.jp/rss/news/cat4.xml": "society",
+    "https://www.nhk.or.jp/rss/news/cat1.xml": "society",
+    "https://www.nhk.or.jp/rss/news/cat6.xml": "society",
+    "https://feeds.bbci.co.uk/japanese/rss.xml": "society",
+    "https://news.yahoo.co.jp/rss/topics/domestic.xml": "society",
+    "https://news.yahoo.co.jp/rss/topics/world.xml": "society",
+}
+
+# (名前, 公式フィード, GitHub, Zenn, Qiita)
+EXPECTED_TOPICS: list[tuple[str, str, str | None, str, str]] = [
+    ("Laravel", "https://laravel-news.com/feed", "laravel/framework", "laravel", "laravel"),
+    ("Python", "https://blog.python.org/feeds/posts/default", None, "python", "python"),
+    (
+        "TypeScript",
+        "https://devblogs.microsoft.com/typescript/feed/",
+        "microsoft/TypeScript",
+        "typescript",
+        "typescript",
+    ),
+    ("Vue", "https://blog.vuejs.org/feed.rss", "vuejs/core", "vue", "vue.js"),
+    ("Nuxt", "https://nuxt.com/blog/rss.xml", "nuxt/nuxt", "nuxt", "nuxt"),
+    ("PHP", "https://www.php.net/feed.atom", None, "php", "php"),
+    ("Rust", "https://blog.rust-lang.org/feed.xml", "rust-lang/rust", "rust", "rust"),
+]
+
+
+@pytest.fixture(scope="module")
+def config() -> AppConfig:
+    return load_config(CONFIG_DIR)
+
+
+def test_bundled_config_is_valid(config: AppConfig) -> None:
+    assert [g.id for g in config.genres] == ["it-security", "lang-framework", "economy", "society"]
+
+
+def test_genres_use_expected_webhook_env(config: AppConfig) -> None:
+    assert {g.id: g.webhook_env for g in config.genres} == {
+        "it-security": "DISCORD_WEBHOOK_IT_SECURITY",
+        "lang-framework": "DISCORD_WEBHOOK_LANG_FRAMEWORK",
+        "economy": "DISCORD_WEBHOOK_ECONOMY",
+        "society": "DISCORD_WEBHOOK_SOCIETY",
+    }
+
+
+def test_all_researched_feeds_are_listed(config: AppConfig) -> None:
+    feeds = {str(f.url): f.genre for f in config.feeds}
+
+    assert feeds == EXPECTED_FEEDS
+    assert all(f.enabled for f in config.feeds)
+
+
+def test_initial_topics(config: AppConfig) -> None:
+    actual = [
+        (
+            t.name,
+            [str(u) for u in t.feeds],
+            t.github,
+            t.zenn,
+            t.qiita,
+        )
+        for t in config.topics
+    ]
+    expected = [
+        (name, [feed], github, zenn, qiita) for name, feed, github, zenn, qiita in EXPECTED_TOPICS
+    ]
+
+    assert actual == expected
+    assert all(t.enabled for t in config.topics)
+    assert all(t.keywords for t in config.topics)
+
+
+def test_community_feeds_are_disabled_by_default(config: AppConfig) -> None:
+    assert config.settings.community_feeds.enabled is False
+    assert all(f.origin != "community" for f in expand_feeds(config))
+
+
+def test_expanded_feeds_include_github_releases(config: AppConfig) -> None:
+    urls = {str(f.url) for f in expand_feeds(config)}
+
+    for repo in ("laravel/framework", "microsoft/TypeScript", "vuejs/core", "nuxt/nuxt"):
+        assert f"https://github.com/{repo}/releases.atom" in urls
+    assert "https://github.com/rust-lang/rust/releases.atom" in urls
+
+
+def test_selection_defaults(config: AppConfig) -> None:
+    rules = config.selection_rules()
+
+    assert rules["it-security"].threshold == 4
+    assert rules["it-security"].max_items == 10

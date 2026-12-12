@@ -1,0 +1,33 @@
+# 収集するフィード。
+# genre: 固定ジャンルの ID（it-security / lang-framework / economy / society）
+#        または auto（総合フィード。ジャンルは Gemini が判定する）
+# enabled: false で一時的に無効化できる（省略時は true）
+feeds:
+  # --- IT・ITエンジニア・脆弱性 ---
+  - { name: ITmedia NEWS, url: "https://rss.itmedia.co.jp/rss/2.0/news_bursts.xml", genre: it-security }
+  - { name: Publickey, url: "https://www.publickey1.jp/atom.xml", genre: it-security }
+  - { name: gihyo.jp, url: "https://gihyo.jp/feed/rss2", genre: it-security }
+  - { name: はてなブックマーク テクノロジー, url: "https://b.hatena.ne.jp/hotentry/it.rss", genre: it-security }
+  - { name: JVN, url: "https://jvn.jp/rss/jvn.rdf", genre: it-security }
+  - { name: JPCERT/CC, url: "https://www.jpcert.or.jp/rss/jpcert.rdf", genre: it-security }
+  - { name: Security NEXT, url: "https://www.security-next.com/feed", genre: it-security }
+
+  # --- 総合フィード（Gemini がジャンルを判定） ---
+  - { name: InfoQ, url: "https://feed.infoq.com/", genre: auto }
+  - { name: Hacker News, url: "https://hnrss.org/frontpage?points=200", genre: auto }
+  - { name: DEV Community, url: "https://dev.to/feed", genre: auto }
+  - { name: GitHub Blog, url: "https://github.blog/feed/", genre: auto }
+  - { name: GitHub Changelog, url: "https://github.blog/changelog/feed/", genre: auto }
+  - { name: JetBrains Blog, url: "https://blog.jetbrains.com/feed/", genre: auto }
+
+  # --- 経済 ---
+  - { name: NHK 経済, url: "https://www.nhk.or.jp/rss/news/cat5.xml", genre: economy }
+  - { name: Yahoo!ニュース 経済, url: "https://news.yahoo.co.jp/rss/topics/business.xml", genre: economy }
+
+  # --- 政治・国内・国際 ---
+  - { name: NHK 政治, url: "https://www.nhk.or.jp/rss/news/cat4.xml", genre: society }
+  - { name: NHK 社会, url: "https://www.nhk.or.jp/rss/news/cat1.xml", genre: society }
+  - { name: NHK 国際, url: "https://www.nhk.or.jp/rss/news/cat6.xml", genre: society }
+  - { name: BBC News Japan, url: "https://feeds.bbci.co.uk/japanese/rss.xml", genre: society }
+  - { name: Yahoo!ニュース 国内, url: "https://news.yahoo.co.jp/rss/topics/domestic.xml", genre: society }
+  - { name: Yahoo!ニュース 国際, url: "https://news.yahoo.co.jp/rss/topics/world.xml", genre: society }

@@ -22,7 +22,7 @@
   - API キー・Webhook URL をマスクする logging フィルタを実装し、マスクされることをテスト
   - _Requirements: 9.3, 9.4, 9.5_
 
-- [ ] 3. 設定の読み込みと検証
+- [x] 3. 設定の読み込みと検証
 - [x] 3.1 設定モデルとローダー
   - `config.py` に `Settings` / `GenreConfig` / `FeedConfig` / `TopicConfig` / `AppConfig` と `load_config(config_dir)` を実装
   - ジャンル別の `selection` 上書きのマージを実装
@@ -32,7 +32,7 @@
   - `expand_feeds(config)` を実装（topic.feeds → lang-framework、github → releases.atom、community_feeds 有効時のみ Zenn / Qiita、無効なフィード・追跡対象の除外、同一 URL の統合）
   - 各パターンをテスト
   - _Requirements: 2.4, 2.5, 2.8_
-- [ ] 3.3 初期設定ファイルの作成
+- [x] 3.3 初期設定ファイルの作成
   - `config/settings.yaml`・`genres.yaml`・`feeds.yaml`（調査済み候補すべて）・`topics.yaml`（Laravel / Python / TypeScript / Vue / Nuxt / PHP / Rust、Zenn・Qiita 名つき）を作成
   - リポジトリ同梱の `config/` が `load_config` で検証を通ることをテスト
   - _Requirements: 2.7, 2.8_
