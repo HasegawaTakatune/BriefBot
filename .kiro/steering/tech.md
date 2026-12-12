@@ -18,6 +18,11 @@ inclusion: always
 | テスト | `pytest` |
 | Lint / Format | `ruff` |
 | 型チェック | `mypy` |
+| YAML 読み込み | `pyyaml` |
+| 再試行 | `tenacity` |
+| `.env` 読み込み | `python-dotenv` |
+| httpx モック（dev） | `respx` |
+| 非同期テスト（dev） | `pytest-asyncio` |
 
 ## 外部サービス
 - **Gemini API**（無料枠の範囲内で利用）
