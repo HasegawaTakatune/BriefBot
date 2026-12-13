@@ -64,3 +64,9 @@ uv run mypy src            # 型チェック
   - キャッシュが失われた場合は、履歴なしとして動作を継続する（重複排除の精度が一時的に下がるだけ）
 - Gemini API は **Interactions API**（`client.interactions.create`）で呼び出す（2026-06 GA・推奨。`generateContent` は legacy）
   - 入出力をサーバーに保存しないよう `store=false` を指定する
+
+## 保守・セキュリティ
+- 依存パッケージ・GitHub Actions の更新は Dependabot（週次、グループ化）で行う
+- `security` ワークフロー（週次）で pip-audit による依存の脆弱性確認と、Python のサポート期限確認を行う
+- 自前コードの静的解析は CodeQL の default setup（GitHub 側の設定）で行う
+- 公開リポジトリの 60 日無効化を防ぐため、`keepalive` ワークフローが毎月ワークフローを有効化し直す

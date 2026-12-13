@@ -145,3 +145,18 @@ GitHub Actions のキャッシュで実行間に引き継ぎます。**人が行
     qiita: go
 ```
 一時的に止めたい場合は `enabled: false` を追加します。
+
+---
+
+## 運用: 自動で動く保守の仕組み
+
+| ワークフロー / 設定 | タイミング | 内容 | 人が行うこと |
+|---|---|---|---|
+| Dependabot（`.github/dependabot.yml`） | 毎週月曜 9:00 / 脆弱性の公開時 | Python パッケージと GitHub Actions の更新 PR を作成 | CI が緑なら PR をマージ |
+| `security`（`.github/workflows/security.yml`） | 毎週月曜 9:00 | pip-audit で依存パッケージの既知の脆弱性を確認、Python 3.12 のサポート期限を確認 | 失敗メールが来たら Dependabot の PR をマージ、または該当パッケージを更新 |
+| CodeQL（GitHub の Code scanning） | push / PR / 毎週 | 自分たちのコードの脆弱性を静的解析 | 「Security」タブにアラートが出たら確認 |
+| `keepalive`（`.github/workflows/keepalive.yml`） | 毎月 1 日 9:00 | 定期実行が 60 日で無効になるのを防ぐため、ワークフローを有効化し直す | なし |
+
+- Python 本体の脆弱性修正は、uv が実行ごとに 3.12 系の最新パッチ版を使うため自動で反映されます
+- Python 3.12 のサポート終了が 180 日以内に近づくと `security` が警告を出します。そのときは `.python-version` と `pyproject.toml` の `requires-python` を新しいバージョンに更新してください
+- 定期実行が無効になってしまった場合は、「Actions」タブで該当ワークフローを開き「Enable workflow」を押してください

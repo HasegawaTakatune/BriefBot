@@ -1,0 +1,26 @@
+name: keepalive
+
+# 公開リポジトリでは 60 日間更新がないと定期実行のワークフローが自動で無効になる。
+# 毎月ワークフローを有効化し直して、無効化までの期限をリセットする（コミットは作らない）
+on:
+  schedule:
+    - cron: "0 0 1 * *" # 毎月 1 日 JST 9:00
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Re-enable scheduled workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for workflow in news-digest.yml security.yml keepalive.yml; do
+            gh workflow enable "$workflow"
+            echo "enabled: $workflow"
+          done
