@@ -307,7 +307,7 @@ fetch:
   timeout_seconds: 15
   concurrency: 10
 gemini:
-  model: gemini-3.8-flash        # 無料枠で利用可能な最新の Flash 系（2026-12 確認）
+  model: gemini-4-hydrogen       # 無料枠で利用可能・新規プロジェクト向けの公式推奨モデル（2026-12 確認）
   # temperature: 0.2             # 任意。指定時のみ送る（Gemini 3.6 以降では非推奨・無視される）
   batch_size: 40
   min_interval_seconds: 6

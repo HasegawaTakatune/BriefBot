@@ -122,7 +122,7 @@ def test_selection_defaults(config: AppConfig) -> None:
 def test_bundled_gemini_settings() -> None:
     config = load_config(CONFIG_DIR)
 
-    assert config.settings.gemini.model == "gemini-3.8-flash"
+    assert config.settings.gemini.model == "gemini-4-hydrogen"
     assert config.settings.gemini.temperature is None
 
 

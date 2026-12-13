@@ -7,7 +7,7 @@ fetch:
   concurrency: 10                # 同時接続数
 
 gemini:
-  model: gemini-3.8-flash        # 使用モデル（2026-12 時点で無料枠で使える最新の Flash 系・安定版）
+  model: gemini-4-hydrogen       # 使用モデル（2026-12 時点で無料枠で使える公式推奨モデル）
   # temperature: 0.2             # 省略時は送らない（Gemini 3.6 以降のモデルでは非推奨・無視される）
   batch_size: 40                 # 第 1 段（採点）で 1 回に送る記事数
   min_interval_seconds: 6        # API 呼び出しの最小間隔（無料枠の RPM 対策）
