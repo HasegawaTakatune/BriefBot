@@ -4,10 +4,12 @@ from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any, Literal
 
+import httpx
 import pytest
-from google.genai import errors
+from google.genai import _interactions_errors as interactions_errors
 from pydantic import BaseModel, Field
 
+from briefbot import llm as llm_module
 from briefbot.config import GeminiSettings
 from briefbot.llm import FakeLlmClient, GeminiClient, LlmClient, LlmError, LlmResponseError
 
@@ -25,19 +27,19 @@ class Answer(BaseModel):
 VALID_JSON = '{"items": [{"id": "a1", "label": "a", "score": 3}]}'
 
 
-class FakeModels:
-    """`genai.Client().models` の代わり。呼び出しを記録し、用意した応答を順に返す。"""
+class FakeInteractions:
+    """`genai.Client().interactions` の代わり。呼び出しを記録し、用意した応答を順に返す。"""
 
     def __init__(self, outcomes: list[str | BaseException | None]) -> None:
         self.outcomes = list(outcomes)
         self.calls: list[dict[str, Any]] = []
 
-    def generate_content(self, *, model: str, contents: Any, config: Any) -> Any:
-        self.calls.append({"model": model, "contents": contents, "config": config})
+    def create(self, **kwargs: Any) -> Any:
+        self.calls.append(kwargs)
         outcome = self.outcomes.pop(0)
         if isinstance(outcome, BaseException):
             raise outcome
-        return SimpleNamespace(text=outcome)
+        return SimpleNamespace(status="completed", output_text=outcome)
 
 
 class FakeClock:
@@ -60,8 +62,8 @@ def _client(
     temperature: float | None = None,
     min_interval_seconds: float = 6,
     max_retries: int = 4,
-) -> tuple[GeminiClient, FakeModels, FakeClock]:
-    models = FakeModels(outcomes)
+) -> tuple[GeminiClient, FakeInteractions, FakeClock]:
+    interactions = FakeInteractions(outcomes)
     clock = clock or FakeClock()
     client = GeminiClient(
         api_key="test-key",
@@ -69,55 +71,83 @@ def _client(
         temperature=temperature,
         min_interval_seconds=min_interval_seconds,
         max_retries=max_retries,
-        client=SimpleNamespace(models=models),
+        client=SimpleNamespace(interactions=interactions),
         clock=clock.monotonic,
         sleep=clock.sleep,
     )
-    return client, models, clock
+    return client, interactions, clock
 
 
-def _api_error(code: int) -> errors.APIError:
-    body = {"error": {"code": code, "message": "m", "status": "S"}}
-    return errors.ServerError(code, body) if code >= 500 else errors.ClientError(code, body)
+def _api_error(code: int) -> interactions_errors.APIStatusError:
+    """Interactions API が送出する HTTP エラー（SDK の例外クラス）を作る。"""
+    response = httpx.Response(code, request=httpx.Request("POST", "https://example.invalid"))
+    body = [{"error": {"code": code, "message": "m", "status": "S"}}]
+    return interactions_errors.APIStatusError(f"Error code: {code}", response=response, body=body)
 
 
 class TestGeminiClientRequest:
-    def test_sends_prompt_with_json_schema(self) -> None:
-        client, models, _ = _client([VALID_JSON])
+    def test_sends_prompt_via_interactions_api_with_json_schema(self) -> None:
+        client, interactions, _ = _client([VALID_JSON])
 
         client.generate_json("記事を採点して", Answer)
 
-        call = models.calls[0]
+        call = interactions.calls[0]
         assert call["model"] == "gemini-test-flash"
-        assert call["contents"] == "記事を採点して"
-        config = call["config"]
-        assert config.response_mime_type == "application/json"
-        assert config.response_json_schema == Answer.model_json_schema()
+        assert call["input"] == "記事を採点して"
+        assert call["response_format"] == {
+            "type": "text",
+            "mime_type": "application/json",
+            "schema": Answer.model_json_schema(),
+        }
 
-    def test_omits_temperature_when_not_set(self) -> None:
-        client, models, _ = _client([VALID_JSON])
+    def test_does_not_store_interactions(self) -> None:
+        client, interactions, _ = _client([VALID_JSON])
 
         client.generate_json("p", Answer)
 
-        assert models.calls[0]["config"].temperature is None
+        assert interactions.calls[0]["store"] is False
+
+    def test_omits_generation_config_when_temperature_not_set(self) -> None:
+        client, interactions, _ = _client([VALID_JSON])
+
+        client.generate_json("p", Answer)
+
+        assert "generation_config" not in interactions.calls[0]
 
     def test_sends_temperature_when_set(self) -> None:
-        client, models, _ = _client([VALID_JSON], temperature=0.2)
+        client, interactions, _ = _client([VALID_JSON], temperature=0.2)
 
         client.generate_json("p", Answer)
 
-        assert models.calls[0]["config"].temperature == 0.2
+        assert interactions.calls[0]["generation_config"] == {"temperature": 0.2}
 
     def test_from_settings(self) -> None:
         settings = GeminiSettings(model="gemini-x", min_interval_seconds=3, max_retries=2)
 
         client = GeminiClient.from_settings(
-            settings, api_key="k", client=SimpleNamespace(models=FakeModels([]))
+            settings, api_key="k", client=SimpleNamespace(interactions=FakeInteractions([]))
         )
 
         assert client.model == "gemini-x"
         assert client.min_interval_seconds == 3
         assert client.max_retries == 2
+
+    def test_default_sdk_client_disables_builtin_retries(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        captured: dict[str, Any] = {}
+
+        def fake_client(**kwargs: Any) -> Any:
+            captured.update(kwargs)
+            return SimpleNamespace(interactions=FakeInteractions([]))
+
+        monkeypatch.setattr(llm_module.genai, "Client", fake_client)
+
+        GeminiClient(api_key="secret-key", model="m")
+
+        assert captured["api_key"] == "secret-key"
+        # 再試行は retry.py で行う（呼び出し間隔・RetryInfo を考慮するため）。SDK 側では再試行しない
+        assert captured["http_options"].retry_options.attempts == 1
 
 
 class TestGeminiClientResponse:
@@ -140,45 +170,67 @@ class TestGeminiClientResponse:
         ],
     )
     def test_raises_response_error_on_schema_mismatch(self, text: str | None) -> None:
-        client, models, _ = _client([text])
+        client, interactions, _ = _client([text])
 
         with pytest.raises(LlmResponseError):
             client.generate_json("p", Answer)
 
-        assert len(models.calls) == 1  # スキーマ不適合は再試行しない
+        assert len(interactions.calls) == 1  # スキーマ不適合は再試行しない
+
+    @pytest.mark.parametrize("status", ["incomplete", "failed", "budget_exceeded"])
+    def test_raises_response_error_when_not_completed(self, status: str) -> None:
+        client, interactions, _ = _client([])
+        interactions.create = lambda **_: SimpleNamespace(  # type: ignore[method-assign]
+            status=status, output_text=VALID_JSON
+        )
+
+        with pytest.raises(LlmResponseError, match=status):
+            client.generate_json("p", Answer)
 
     def test_response_error_is_llm_error(self) -> None:
         assert issubclass(LlmResponseError, LlmError)
 
 
 class TestGeminiClientRetry:
+    def test_retries_connection_errors(self) -> None:
+        request = httpx.Request("POST", "https://example.invalid")
+        client, interactions, _ = _client(
+            [interactions_errors.APITimeoutError(request), VALID_JSON], min_interval_seconds=0
+        )
+
+        client.generate_json("p", Answer)
+
+        assert len(interactions.calls) == 2
+
     def test_retries_transient_errors(self) -> None:
-        client, models, clock = _client(
+        client, interactions, clock = _client(
             [_api_error(429), _api_error(503), VALID_JSON], min_interval_seconds=0
         )
 
         answer = client.generate_json("p", Answer)
 
         assert answer.items[0].id == "a1"
-        assert len(models.calls) == 3
+        assert len(interactions.calls) == 3
         assert clock.sleeps == [2, 4]
 
     def test_raises_llm_error_after_max_retries(self) -> None:
-        client, models, _ = _client([_api_error(503)] * 10, min_interval_seconds=0, max_retries=4)
+        client, interactions, _ = _client(
+            [_api_error(503)] * 10, min_interval_seconds=0, max_retries=4
+        )
 
         with pytest.raises(LlmError) as exc_info:
             client.generate_json("p", Answer)
 
-        assert len(models.calls) == 5
+        assert len(interactions.calls) == 5
         assert "503" in str(exc_info.value)
 
     def test_does_not_retry_permanent_error(self) -> None:
-        client, models, _ = _client([_api_error(400)], min_interval_seconds=0)
+        client, interactions, _ = _client([_api_error(400)], min_interval_seconds=0)
 
         with pytest.raises(LlmError):
             client.generate_json("p", Answer)
 
-        assert len(models.calls) == 1
+        assert len(interactions.calls) == 1
 
     def test_error_message_does_not_contain_api_key(self) -> None:
         client, _, _ = _client([_api_error(403)], min_interval_seconds=0)

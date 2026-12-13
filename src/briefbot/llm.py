@@ -4,10 +4,11 @@ import logging
 import time
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping
-from typing import Any, Protocol
+from typing import Any, Final, Protocol
 
 import httpx
 from google import genai
+from google.genai import _interactions_errors as interactions_errors
 from google.genai import errors as genai_errors
 from google.genai import types as genai_types
 from pydantic import BaseModel, ValidationError
@@ -49,7 +50,29 @@ def _validate[M: BaseModel](schema: type[M], text: str | None) -> M:
         ) from exc
 
 
+COMPLETED_STATUS: Final = "completed"
+
+_API_ERRORS: Final = (
+    interactions_errors.APIError,
+    genai_errors.APIError,
+    httpx.HTTPError,
+    TimeoutError,
+    ConnectionError,
+)
+
+
+def _error_message(body: Any) -> str:
+    if isinstance(body, list) and len(body) == 1:
+        body = body[0]
+    error = body.get("error", body) if isinstance(body, dict) else None
+    message = error.get("message") if isinstance(error, dict) else None
+    return message if isinstance(message, str) else ""
+
+
 def _describe_api_error(exc: BaseException) -> str:
+    if isinstance(exc, interactions_errors.APIStatusError):
+        message = _error_message(exc.body)
+        return f"HTTP {exc.status_code}" + (f": {message}" if message else "")
     if isinstance(exc, genai_errors.APIError):
         return f"HTTP {exc.code} {exc.status or ''}".rstrip() + (
             f": {exc.message}" if exc.message else ""
@@ -57,14 +80,29 @@ def _describe_api_error(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {exc}"
 
 
-class GeminiClient:
-    """google-genai SDK を使う `LlmClient` 実装。
+def default_sdk_client(api_key: str) -> genai.Client:
+    """Gemini SDK のクライアントを作る。
 
-    - JSON の MIME タイプとスキーマを指定し、応答を pydantic で検証する（R5.9）
+    再試行は `retry.py` で行う（呼び出し間隔と RetryInfo を考慮するため）ので、SDK 内蔵の再試行
+    （Interactions API は既定で最大 4 回）は無効にする。
+    """
+    return genai.Client(
+        api_key=api_key,
+        http_options=genai_types.HttpOptions(
+            retry_options=genai_types.HttpRetryOptions(attempts=1)
+        ),
+    )
+
+
+class GeminiClient:
+    """google-genai SDK の Interactions API（`client.interactions.create`）を使う `LlmClient` 実装。
+
+    - `response_format` で JSON スキーマを指定し、`output_text` を pydantic で検証する（R5.9）
+    - `store=False` を指定し、入出力を Gemini 側に保存しない
     - 呼び出しの間に `min_interval_seconds` 以上の間隔を空ける（RPM 制限対策、R5.2）。
       再試行も 1 回の呼び出しとして数える
     - 一時的エラー（429 / 5xx / タイムアウト）は指数バックオフで再試行する（R9.1）
-    - `temperature` は指定した場合のみ送る（Gemini 3.6 以降のモデルでは非推奨・無視されるため）
+    - `temperature` は指定した場合のみ `generation_config` で送る（Gemini 3.6 以降では非推奨）
     """
 
     def __init__(
@@ -87,7 +125,7 @@ class GeminiClient:
         self.max_retries = max_retries
         self._retry_initial_wait = retry_initial_wait
         self._retry_max_wait = retry_max_wait
-        self._client: Any = client if client is not None else genai.Client(api_key=api_key)
+        self._client: Any = client if client is not None else default_sdk_client(api_key)
         self._clock = clock
         self._sleep = sleep
         self._last_call_at: float | None = None
@@ -114,17 +152,22 @@ class GeminiClient:
         self._last_call_at = self._clock()
 
     def generate_json[M: BaseModel](self, prompt: str, schema: type[M]) -> M:
-        config = genai_types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_json_schema=schema.model_json_schema(),
-            temperature=self.temperature,
-        )
+        request: dict[str, Any] = {
+            "model": self.model,
+            "input": prompt,
+            "response_format": {
+                "type": "text",
+                "mime_type": "application/json",
+                "schema": schema.model_json_schema(),
+            },
+            "store": False,
+        }
+        if self.temperature is not None:
+            request["generation_config"] = {"temperature": self.temperature}
 
         def attempt() -> Any:
             self._wait_for_slot()
-            return self._client.models.generate_content(
-                model=self.model, contents=prompt, config=config
-            )
+            return self._client.interactions.create(**request)
 
         try:
             response = call_with_retry(
@@ -134,11 +177,14 @@ class GeminiClient:
                 max_wait=self._retry_max_wait,
                 sleep=self._sleep,
             )
-        except (genai_errors.APIError, httpx.HTTPError, TimeoutError, ConnectionError) as exc:
+        except _API_ERRORS as exc:
             raise LlmError(
                 f"Gemini API（{self.model}）の呼び出しに失敗しました: {_describe_api_error(exc)}"
             ) from exc
-        return _validate(schema, response.text)
+        status = getattr(response, "status", None)
+        if status != COMPLETED_STATUS:
+            raise LlmResponseError(f"Gemini API の応答が完了していません（status={status}）")
+        return _validate(schema, response.output_text)
 
 
 FakeResponse = BaseModel | Mapping[str, Any] | BaseException | Callable[[str, type[BaseModel]], Any]

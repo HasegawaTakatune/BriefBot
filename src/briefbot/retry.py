@@ -7,6 +7,9 @@ from collections.abc import Callable
 from typing import Any, Final
 
 import httpx
+
+# Interactions API の例外は公開モジュールがないため、SDK 内部のモジュールから参照する
+from google.genai import _interactions_errors as interactions_errors
 from google.genai import errors as genai_errors
 from tenacity import (
     RetryCallState,
@@ -27,21 +30,41 @@ _RETRY_INFO_TYPE: Final = "type.googleapis.com/google.rpc.RetryInfo"
 _DURATION_RE: Final = re.compile(r"^\s*(\d+(?:\.\d+)?)s\s*$")
 
 
+def _is_transient_status(code: int) -> bool:
+    return code in TRANSIENT_STATUS_CODES or code >= 500
+
+
+def _error_body(exc: BaseException) -> Any:
+    if isinstance(exc, interactions_errors.APIStatusError):
+        body: Any = exc.body
+    elif isinstance(exc, genai_errors.APIError):
+        body = exc.details
+    else:
+        return None
+    if isinstance(body, list) and len(body) == 1:
+        body = body[0]
+    return body
+
+
 def is_transient_error(exc: BaseException) -> bool:
     """レート制限・サーバーエラー・タイムアウト・接続エラーなど、再試行で回復しうるエラーか。"""
+    if isinstance(exc, interactions_errors.APIStatusError):
+        return _is_transient_status(exc.status_code or 0)
+    if isinstance(exc, interactions_errors.APIConnectionError):  # タイムアウトを含む
+        return True
     if isinstance(exc, genai_errors.APIError):
-        return exc.code in TRANSIENT_STATUS_CODES or exc.code >= 500
+        return _is_transient_status(exc.code or 0)
     if isinstance(exc, httpx.HTTPStatusError):
-        code = exc.response.status_code
-        return code in TRANSIENT_STATUS_CODES or code >= 500
+        return _is_transient_status(exc.response.status_code)
     return isinstance(exc, httpx.TransportError | TimeoutError | ConnectionError)
 
 
 def retry_delay_seconds(exc: BaseException) -> float | None:
     """Gemini API の 429 応答に含まれる推奨待機時間（RetryInfo.retryDelay）を秒で返す。"""
-    if not isinstance(exc, genai_errors.APIError) or not isinstance(exc.details, dict):
+    body = _error_body(exc)
+    if not isinstance(body, dict):
         return None
-    error: Any = exc.details.get("error", exc.details)
+    error: Any = body.get("error", body)
     details = error.get("details") if isinstance(error, dict) else None
     if not isinstance(details, list):
         return None

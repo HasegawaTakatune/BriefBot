@@ -61,14 +61,14 @@
   - respx で一部失敗（タイムアウト / 404 / 解析不能）時に警告して継続すること、全失敗時に `CollectError` となることをテスト
   - _Requirements: 3.6, 3.7, 3.8_
 
-- [ ] 6. LLM クライアント
+- [x] 6. LLM クライアント
 - [x] 6.1 再試行と Gemini クライアント（generateContent 版）
   - `retry.py` に一時的エラー向けの指数バックオフ再試行を実装
   - `llm.py` に `LlmClient` プロトコル、`GeminiClient`（JSON スキーマ指定、呼び出し間隔の制御、再試行）、テスト用 `FakeLlmClient` を実装
   - 呼び出し間隔の待機・再試行回数・スキーマ不適合時の例外をテスト（SDK はモック）
   - 実装時点で無料枠で利用可能な最新モデルを確認し、`settings.yaml` の既定値に設定
   - _Requirements: 5.2, 5.9, 5.11, 9.1_
-- [ ] 6.2 Interactions API への移行
+- [x] 6.2 Interactions API への移行
   - `GeminiClient` を `client.interactions.create`（`response_format` で JSON スキーマ指定、`store=false`、`temperature` は指定時のみ `generation_config`）に置き換え、`output_text` を検証
   - リクエスト内容・応答の検証・再試行・呼び出し間隔のテストを Interactions API 用に更新（SDK はモック）
   - _Requirements: 5.2, 5.9, 5.11, 9.1_

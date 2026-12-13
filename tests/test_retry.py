@@ -4,6 +4,7 @@ from typing import Any
 
 import httpx
 import pytest
+from google.genai import _interactions_errors as interactions_errors
 from google.genai import errors
 
 from briefbot.retry import call_with_retry, is_transient_error, retry_delay_seconds
@@ -165,3 +166,38 @@ class TestCallWithRetry:
 
         assert result == "ok"
         assert fn.calls == 2
+
+
+def _interactions_error(
+    code: int, details: list[dict[str, Any]] | None = None
+) -> interactions_errors.APIStatusError:
+    response = httpx.Response(code, request=httpx.Request("POST", "https://example.invalid"))
+    error: dict[str, Any] = {"code": code, "message": "m", "status": "S"}
+    if details is not None:
+        error["details"] = details
+    return interactions_errors.APIStatusError(
+        f"Error code: {code}", response=response, body=[{"error": error}]
+    )
+
+
+class TestInteractionsApiErrors:
+    @pytest.mark.parametrize("code", [408, 429, 500, 503])
+    def test_transient_status_errors(self, code: int) -> None:
+        assert is_transient_error(_interactions_error(code))
+
+    @pytest.mark.parametrize("code", [400, 401, 403, 404])
+    def test_permanent_status_errors(self, code: int) -> None:
+        assert not is_transient_error(_interactions_error(code))
+
+    def test_connection_and_timeout_errors_are_transient(self) -> None:
+        request = httpx.Request("POST", "https://example.invalid")
+
+        assert is_transient_error(interactions_errors.APIConnectionError(request=request))
+        assert is_transient_error(interactions_errors.APITimeoutError(request))
+
+    def test_reads_retry_info_from_body(self) -> None:
+        exc = _interactions_error(
+            429, [{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "12s"}]
+        )
+
+        assert retry_delay_seconds(exc) == 12.0
