@@ -37,11 +37,18 @@
   - リポジトリ同梱の `config/` が `load_config` で検証を通ることをテスト
   - _Requirements: 2.7, 2.8_
 
-- [x] 4. URL 正規化と重複排除
+- [ ] 4. 重複排除
+- [x] 4.1 URL 正規化と重複排除
   - `urlnorm.py` に `normalize_url` と `dedup_by_url` を実装
   - トラッキングパラメータ（utm_* / fbclid / gclid）・末尾スラッシュ・大文字小文字・フラグメント・クエリ順の差異をテスト
   - 重複時に固定ジャンルフィード由来の記事が残ることをテスト
-  - _Requirements: 4.1, 4.2, 4.3_
+  - _Requirements: 4.1, 4.2_
+- [ ] 4.2 通知履歴（直近 24 時間の重複排除）
+  - `history.py` に `HistoryEntry` / `NotifiedDigest` / `NotificationHistory`（load / is_notified / recent_digests / record / save）を実装
+  - `settings.yaml` に `history`（path / retention_hours）を追加し、`config.py` の `Settings` で検証
+  - `DigestItem` に `member_urls`（グループ全記事の正規化 URL）を追加
+  - 24 時間超の破棄、ファイルなし・破損時の空履歴と警告、URL 照合、ジャンル別の通知済み一覧（同じ通知の URL 違いは 1 件）、保存と再読み込みの往復をテスト
+  - _Requirements: 4.3, 4.4, 4.6, 4.7_
 
 - [x] 5. フィード収集
 - [x] 5.1 フィード解析と記事抽出
@@ -54,14 +61,19 @@
   - respx で一部失敗（タイムアウト / 404 / 解析不能）時に警告して継続すること、全失敗時に `CollectError` となることをテスト
   - _Requirements: 3.6, 3.7, 3.8_
 
-- [x] 6. LLM クライアント
+- [ ] 6. LLM クライアント
+- [x] 6.1 再試行と Gemini クライアント（generateContent 版）
   - `retry.py` に一時的エラー向けの指数バックオフ再試行を実装
   - `llm.py` に `LlmClient` プロトコル、`GeminiClient`（JSON スキーマ指定、呼び出し間隔の制御、再試行）、テスト用 `FakeLlmClient` を実装
   - 呼び出し間隔の待機・再試行回数・スキーマ不適合時の例外をテスト（SDK はモック）
   - 実装時点で無料枠で利用可能な最新モデルを確認し、`settings.yaml` の既定値に設定
   - _Requirements: 5.2, 5.9, 5.11, 9.1_
+- [ ] 6.2 Interactions API への移行
+  - `GeminiClient` を `client.interactions.create`（`response_format` で JSON スキーマ指定、`store=false`、`temperature` は指定時のみ `generation_config`）に置き換え、`output_text` を検証
+  - リクエスト内容・応答の検証・再試行・呼び出し間隔のテストを Interactions API 用に更新（SDK はモック）
+  - _Requirements: 5.2, 5.9, 5.11, 9.1_
 
-- [x] 7. Gemini 分析
+- [ ] 7. Gemini 分析
 - [x] 7.1 第 1 段: 採点（score）
   - `analyzer.score` を実装（バッチ分割、ID・タイトル・概要・フィード名・固定ジャンルによる入力、URL を渡さない、ジャンル定義・追跡対象・重要度基準・除外基準を含むプロンプト）
   - FakeLlmClient で、固定ジャンル優先・excluded 除外・sufficient=false 除外・存在しない ID 破棄・バッチ失敗時の除外と error 記録をテスト
@@ -75,6 +87,10 @@
   - URL・配信元・公開日時・重要度を代表記事の元データから付与することをテスト
   - 存在しない ID の破棄、ID の重複所属の解消、空要約の破棄、200 文字超の切り詰め、失敗時の error 記録をテスト
   - _Requirements: 5.7, 5.8, 6.1, 6.2, 6.3, 6.5, 9.2_
+- [ ] 7.4 通知済みの出来事の除外（digest）
+  - `digest` に `notified`（直近 24 時間に同ジャンルで通知済みの見出し・要約）を渡し、プロンプトと出力スキーマ（`already_notified`）に追加
+  - `already_notified=true` のグループの除外と件数の集計、`member_urls` の付与、`notified` に URL を含めないことをテスト
+  - _Requirements: 4.5_
 
 - [ ] 8. Discord 通知
 - [ ] 8.1 メッセージ組み立て
@@ -82,17 +98,18 @@
   - Embed 10 件 / 合計 6000 文字 / タイトル 256 文字の制限に従う分割をテスト
   - _Requirements: 8.3, 8.4_
 - [ ] 8.2 Webhook 送信とドライラン
-  - `DiscordWebhookNotifier` を実装（環境変数から URL 取得、未設定時スキップ・警告、429 の retry_after 待機、5xx 再試行、最終失敗時の error 記録、0 件時は投稿しない）
+  - `DiscordWebhookNotifier` を実装（環境変数から URL 取得、未設定時スキップ・警告、429 の retry_after 待機、5xx 再試行、最終失敗時の error 記録、0 件時は投稿しない、全メッセージの投稿に成功したら True を返す）
   - `DryRunNotifier` を実装（標準出力へ整形表示）
   - respx で各ケースをテスト
   - _Requirements: 1.4, 8.1, 8.2, 8.5, 8.6, 8.7, 8.8_
 
 - [ ] 9. パイプラインと CLI
 - [ ] 9.1 パイプライン統合
-  - `pipeline.run` を実装（設定読み込み → 収集 → 重複排除 → score → 選定 → digest → 上限適用 → 通知 → サマリー出力）
+  - `pipeline.run` を実装（設定・通知履歴の読み込み → 収集 → 重複排除（実行内・通知済み URL）→ score → 選定 → digest（通知済みの出来事を照合）→ 上限適用 → 通知 → 投稿成功分を履歴に記録・保存（ドライラン時は保存しない）→ サマリー出力）
   - `GEMINI_API_KEY` 未設定・設定エラー時に収集前に終了コード 2 で終了することをテスト
   - フィクスチャフィード + FakeLlmClient + DryRunNotifier による統合テストで、出力内容・件数集計・終了コードを検証
-  - _Requirements: 2.6, 3.7, 9.2, 9.3, 9.4_
+  - 通知履歴ありで 2 回続けて実行し、同じ URL・同じ出来事が 2 回目に通知されないこと、ドライランで履歴が更新されないことをテスト
+  - _Requirements: 2.6, 3.7, 4.3, 4.4, 4.5, 4.7, 4.8, 9.2, 9.3, 9.4_
 - [ ] 9.2 CLI エントリーポイント
   - `__main__.py` に `--dry-run` / `--config-dir` / `--window-hours` / `--log-level` を実装し、`.env` を読み込む
   - 引数の解釈と終了コードの受け渡しをテスト
@@ -100,8 +117,9 @@
 
 - [ ] 10. GitHub Actions ワークフロー
   - `.github/workflows/news-digest.yml` を作成（cron `0 21 * * *` / `0 9 * * *`、`workflow_dispatch` の dry_run 入力、concurrency、timeout、uv セットアップ、Secrets の受け渡し）
+  - 通知履歴を `actions/cache/restore`（`restore-keys` で直近の履歴）で復元し、実行後に `actions/cache/save`（実行ごとに別のキー、失敗時も保存、ドライラン時は保存しない）で保存
   - アクションのバージョンを最新安定版に固定
   - `.github/workflows/ci.yml` を作成（push / PR 時に ruff・mypy・pytest を実行）
     - ※ ci.yml はタスク 1〜4 の PR で前倒し作成済み
   - `README.md` にセットアップ手順（必要な Secrets、Webhook の作成方法、ローカル実行方法、追跡対象の変更方法）を追記
-  - _Requirements: 1.1, 1.2, 2.5_
+  - _Requirements: 1.1, 1.2, 2.5, 4.3, 4.8_

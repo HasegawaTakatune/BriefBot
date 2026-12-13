@@ -1,17 +1,22 @@
 # Design Document
 
 ## Overview
-news-digest は GitHub Actions 上で 1 日 2 回起動する **ステートレスなバッチ処理** である。
-1 回の実行は以下のパイプラインで完結し、実行間で状態（投稿履歴など）を保持しない。
+news-digest は GitHub Actions 上で 1 日 2 回起動するバッチ処理である。
+実行間で引き継ぐ状態は **直近 24 時間の通知履歴**（`history.json`）のみで、それ以外の状態は持たない。
+通知履歴は GitHub Actions のキャッシュで実行間に受け渡し、失われても処理は継続できる（R4.3, R4.6）。
 
-1. **Load** — `config/*.yaml` を読み込み・検証し、追跡対象から自動フィードを展開する
+1. **Load** — `config/*.yaml` を読み込み・検証し、追跡対象から自動フィードを展開する。通知履歴を読み込み、24 時間を過ぎた項目を捨てる
 2. **Collect** — 全フィードを並行取得・解析し、収集ウィンドウ（直近 12 時間）内の記事を抽出する
-3. **Dedup** — 正規化 URL で重複を除去する
+3. **Dedup** — 正規化 URL で重複を除去し、さらに直近 24 時間に通知済みの URL の記事を除外する（R4.1, R4.4）
 4. **Score**（Gemini 第 1 段）— バッチ単位でジャンル判定・重要度・根拠十分性を判定する
 5. **Select** — ジャンルごとに閾値以上の記事を候補として絞り込む
-6. **Digest**（Gemini 第 2 段）— ジャンルごとに同一出来事のグループ化・代表記事選定・要約を行う
-7. **Notify** — ジャンルごとの Discord Webhook へ Embed で投稿する（ドライラン時は標準出力）
-8. **Report** — 集計ログを出力し、エラー有無に応じた終了コードで終了する
+6. **Digest**（Gemini 第 2 段）— ジャンルごとに同一出来事のグループ化・代表記事選定・要約を行い、直近 24 時間に同ジャンルで通知済みの出来事と同じグループを除外する（R4.5）
+7. **Notify** — ジャンルごとの Discord Webhook へ Embed で投稿する（ドライラン時は標準出力）。投稿に成功した記事を通知履歴に追加する（R4.7）
+8. **Save** — 通知履歴を保存する（ドライラン時は保存しない。R4.8）
+9. **Report** — 集計ログを出力し、エラー有無に応じた終了コードで終了する
+
+収集ウィンドウは実行時刻を終点とするため、GitHub Actions の cron が遅延すると前回のウィンドウと重なることがある。
+重なった範囲の記事は通知履歴の URL 照合で除外されるため、二重には通知されない。
 
 Gemini を 2 段階に分けるのは、(a) 第 1 段で件数を大きく絞り込むことで第 2 段（要約）の入力を小さくし、
 (b) 同一出来事の判定をバッチ境界をまたいでジャンル単位で行えるようにするためである。
@@ -25,6 +30,8 @@ flowchart LR
     MAIN[__main__ / CLI]
   end
   CFG[(config/*.yaml)] --> LOAD[config.loader]
+  HIST[(history.json\nActions cache)] <--> HS[history]
+  PIPE --> HS
   MAIN --> PIPE[pipeline.run]
   PIPE --> LOAD
   PIPE --> COL[collector]
@@ -48,22 +55,24 @@ sequenceDiagram
   participant A as analyzer
   participant G as Gemini
   participant N as notifier
+  P->>P: load history (drop > 24h)
   P->>C: collect(feeds, window)
   C-->>P: articles[]
-  P->>P: dedup by normalized URL
+  P->>P: dedup by normalized URL + drop notified URLs
   loop 各バッチ (≤ batch_size 件)
     P->>A: score(batch)
-    A->>G: generate_content(JSON schema)
+    A->>G: interactions.create(JSON schema)
     G-->>A: [{id, genre, importance, sufficient}]
   end
   P->>P: select (importance ≥ threshold)
   loop 各ジャンル
-    P->>A: digest(genre, candidates)
-    A->>G: generate_content(JSON schema)
-    G-->>A: [{representative_id, member_ids, summary}]
+    P->>A: digest(genre, candidates, notified_24h)
+    A->>G: interactions.create(JSON schema)
+    G-->>A: [{representative_id, member_ids, summary, already_notified}]
   end
   P->>N: notify(genre, digests)
   N-->>P: result
+  P->>P: record posted items, save history
 ```
 
 ## Components and Interfaces
@@ -82,6 +91,7 @@ src/briefbot/
 ├── models.py           # ドメインモデル（pydantic）
 ├── collector.py        # フィード取得・解析・ウィンドウ抽出
 ├── urlnorm.py          # URL 正規化・重複排除
+├── history.py          # 通知履歴（直近 24 時間）の読み込み・照合・保存
 ├── analyzer.py         # Gemini 第1段(score)・第2段(digest)・応答検証
 ├── llm.py              # LlmClient プロトコルと Gemini 実装
 ├── selector.py         # 閾値・上限による選定
@@ -130,14 +140,44 @@ def dedup_by_url(articles: list[Article]) -> list[Article]: ...
 - scheme / host の小文字化、フラグメント除去、`utm_*` `fbclid` `gclid` 等の除去、クエリのソート、末尾スラッシュ除去（R4.2）
 - 重複時は固定ジャンルフィード由来の記事を優先して残す（ジャンル判定の確実性のため）（R4.1）
 
+### `history.py`
+```python
+class HistoryEntry(BaseModel):
+    genre: GenreId
+    normalized_url: str          # 代表記事とグループ所属記事の正規化 URL ごとに 1 件
+    title: str                   # 通知した見出し
+    summary: str                 # 通知した要約
+    notified_at: AwareDatetime
+
+class NotificationHistory:
+    @classmethod
+    def load(cls, path: Path, now: datetime, retention_hours: int, report: RunReport) -> "NotificationHistory": ...
+    def is_notified(self, normalized_url: str) -> bool: ...
+    def recent_digests(self, genre: GenreId) -> list[NotifiedDigest]: ...   # 第 2 段の照合用
+
+class NotifiedDigest(BaseModel):   # 通知済みの出来事（同じ通知の URL 違いは 1 件にまとめる）
+    title: str
+    summary: str
+    def record(self, items: list[DigestItem], notified_at: datetime) -> None: ...
+    def save(self, path: Path) -> None: ...
+```
+- 保存形式は JSON（`{"version": 1, "entries": [...]}`）。読み込み時に `notified_at` が `now - retention_hours` 以前の項目を捨てる（R4.3）
+- ファイルがない場合は空の履歴（初回実行・キャッシュ消失）。壊れている・形式が違う場合は `report.warn()` して空の履歴とする（R4.6）
+- `record` は投稿に成功したジャンルの `DigestItem` だけを渡す（R4.7）。代表記事とグループに含まれた全記事の正規化 URL を記録する
+- 保存は一時ファイルに書いてから置き換える（途中で失敗しても壊れたファイルを残さない）
+
 ### `llm.py`
 ```python
 class LlmClient(Protocol):
-    def generate_json(self, prompt: str, schema: type[BaseModel]) -> BaseModel: ...
+    def generate_json[M: BaseModel](self, prompt: str, schema: type[M]) -> M: ...
 
-class GeminiClient(LlmClient): ...   # google-genai。response_mime_type=application/json + response_schema
+class GeminiClient(LlmClient): ...   # google-genai の Interactions API
 ```
-- モデル名・temperature は `settings.yaml` から（R5.11）。テストではフェイク実装に差し替える
+- **Interactions API**（`client.interactions.create`）で呼び出す。`generateContent` は公式に legacy とされているため使わない
+  - `response_format={"type": "text", "mime_type": "application/json", "schema": <pydantic の JSON スキーマ>}` で構造化出力を指定し、`output_text` を pydantic で検証する（R5.9）
+  - `store=false` を指定し、入出力を Gemini 側に保存しない（無料枠の既定は 1 日保存）
+- モデル名は `settings.yaml` から（R5.11）。`temperature` は任意で、指定時のみ `generation_config` で送る（Gemini 3.6 以降では非推奨・無視される）
+- テストではフェイク実装に差し替える
 - 一時的エラー（429 / 5xx / タイムアウト）は `retry.py` の指数バックオフ（最大 4 回）で再試行（R9.1）
 - 呼び出し間に `min_interval_seconds`（初期値 6 秒）の待機を入れ、RPM 制限を超えないようにする（R5.2）
 
@@ -157,11 +197,17 @@ def digest(genre: Genre, candidates: list[ScoredArticle], ctx: AnalysisContext, 
   - `sufficient=false` または `excluded` は除外（R5.10, R6.4）
   - 応答が取得できない / スキーマ不適合のバッチは、そのバッチ全件を除外し `report.error()`（R5.9, R9.2）
 
-**第 2 段 digest**（ジャンルごとに 1 回）（R5.7, R5.8, R6.1）
-- 入力: 選定候補の ID・タイトル・本文概要・フィード名・重要度
-- 指示: 入力の情報のみに基づき要約すること、推測や外部知識で補わないこと、日本語 200 文字以内、英語記事も日本語で要約すること
-- 出力スキーマ: `[{representative_id, member_ids: [id], title_ja, summary}]`
+**第 2 段 digest**（ジャンルごとに 1 回）（R4.5, R5.7, R5.8, R6.1）
+```python
+def digest(genre: Genre, candidates: list[ScoredArticle], ctx: AnalysisContext, llm: LlmClient,
+           report: RunReport, notified: list[NotifiedDigest] = ()) -> list[DigestItem]: ...
+```
+- 入力: 選定候補の ID・タイトル・本文概要・フィード名・重要度、および直近 24 時間に同ジャンルで通知済みの見出し・要約（`notified`、URL は渡さない）
+- 指示: 入力の情報のみに基づき要約すること、推測や外部知識で補わないこと、日本語 200 文字以内、英語記事も日本語で要約すること。
+  各グループが通知済みの出来事と同じかを判定すること（同じ出来事の続報でも、通知済みの内容に重要な新事実が加わっていなければ同じとみなす）
+- 出力スキーマ: `[{representative_id, member_ids: [id], title_ja, summary, already_notified: bool}]`
 - 後処理:
+  - `already_notified=true` のグループは除外し、件数を集計する（R4.5）
   - `representative_id` / `member_ids` が入力に存在しない項目は破棄（R6.3）
   - 1 つの記事 ID が複数グループに現れた場合は最初のグループのみ採用
   - `summary` が空なら破棄。200 文字を超える場合は切り詰める
@@ -180,7 +226,8 @@ def limit_digests(items: list[DigestItem], rule: SelectionRule) -> list[DigestIt
 ### `notifier.py`
 ```python
 class Notifier(Protocol):
-    async def send(self, genre: Genre, items: list[DigestItem], run_at: datetime) -> None: ...
+    async def send(self, genre: Genre, items: list[DigestItem], run_at: datetime) -> bool: ...
+    # 全メッセージの投稿に成功したら True（通知履歴への記録に使う。R4.7）
 
 class DiscordWebhookNotifier(Notifier): ...
 class DryRunNotifier(Notifier): ...   # 標準出力に整形表示（R1.4）
@@ -204,7 +251,7 @@ class RunReport:
     @property
     def exit_code(self) -> int: ...   # 0: 正常 / 1: エラーあり / 2: 設定エラー
 ```
-- 最後にサマリーを出力: フィード数（成功/失敗）、収集件数、重複排除後件数、第 1 段通過件数、ジャンル別通知件数、警告・エラー件数（R9.4）
+- 最後にサマリーを出力: フィード数（成功/失敗）、収集件数、重複排除後件数、通知履歴による除外件数（URL 一致・同一出来事）、第 1 段通過件数、ジャンル別通知件数、警告・エラー件数（R9.4）
 - ログ出力時に Webhook URL・API キーをマスクするフィルタを logging に設定（R9.5）
 
 ### `.github/workflows/news-digest.yml`
@@ -225,6 +272,12 @@ jobs:
       - uses: actions/checkout
       - uses: astral-sh/setup-uv
       - run: uv sync --frozen
+      # 通知履歴を前回の実行から復元する（キャッシュは不変なので実行ごとに別のキーで保存する）
+      - uses: actions/cache/restore
+        with:
+          path: .briefbot/history.json
+          key: briefbot-history-${{ github.run_id }}
+          restore-keys: briefbot-history-
       - run: uv run python -m briefbot ${{ inputs.dry_run && '--dry-run' || '' }}
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -232,7 +285,14 @@ jobs:
           DISCORD_WEBHOOK_LANG_FRAMEWORK: ${{ secrets.DISCORD_WEBHOOK_LANG_FRAMEWORK }}
           DISCORD_WEBHOOK_ECONOMY: ${{ secrets.DISCORD_WEBHOOK_ECONOMY }}
           DISCORD_WEBHOOK_SOCIETY: ${{ secrets.DISCORD_WEBHOOK_SOCIETY }}
+      # 一部のジャンルが失敗（終了コード 1）しても、投稿済みの記事の履歴は保存する
+      - uses: actions/cache/save
+        if: ${{ always() && !inputs.dry_run && hashFiles('.briefbot/history.json') != '' }}
+        with:
+          path: .briefbot/history.json
+          key: briefbot-history-${{ github.run_id }}
 ```
+- キャッシュは 7 日間アクセスがないと削除されるが、1 日 2 回の実行で毎回参照されるため実運用では残る。削除された場合は R4.6 により履歴なしで動作する
 （アクションのバージョンは実装時に最新安定版へ固定する）
 
 ## Data Models
@@ -247,8 +307,8 @@ fetch:
   timeout_seconds: 15
   concurrency: 10
 gemini:
-  model: gemini-2.5-flash        # 実装時に無料枠で利用可能な最新モデルを確認して設定
-  temperature: 0.2
+  model: gemini-3.8-flash        # 無料枠で利用可能な最新の Flash 系（2026-12 確認）
+  # temperature: 0.2             # 任意。指定時のみ送る（Gemini 3.6 以降では非推奨・無視される）
   batch_size: 40
   min_interval_seconds: 6
   max_retries: 4
@@ -258,6 +318,9 @@ selection:                       # 全ジャンル共通の既定値
 summary_max_chars: 200
 community_feeds:
   enabled: false                 # Zenn / Qiita の言語別フィード（R2.8）
+history:
+  path: .briefbot/history.json   # 通知履歴ファイル（Actions のキャッシュで実行間に引き継ぐ）
+  retention_hours: 24            # この時間内に通知した記事・出来事は再通知しない（R4.3〜R4.5）
 ```
 
 **`config/genres.yaml`**
@@ -345,6 +408,7 @@ class DigestItem(BaseModel):
     source_name: str         # 代表記事の配信元（元データ）
     published_at: datetime   # 代表記事の公開日時（元データ）
     related_count: int       # 同一出来事としてまとめた記事数
+    member_urls: list[str]   # グループに含まれる全記事の正規化 URL（代表記事を含む。元データ。通知履歴用）
 ```
 
 ## Error Handling
@@ -360,6 +424,9 @@ class DigestItem(BaseModel):
 | Gemini 第 1 段バッチ失敗 / スキーマ不適合 | そのバッチ除外、残り継続 | 1 | R5.9, R9.2 |
 | Gemini 第 2 段ジャンル失敗 | そのジャンル通知なし、他は継続 | 1 | R9.2 |
 | 存在しない ID を含む応答 | 該当項目のみ破棄 | 0 | R6.3 |
+| 通知履歴がない（初回・キャッシュ消失） | 空の履歴で継続 | 0 | R4.6 |
+| 通知履歴が壊れている | 警告して空の履歴で継続 | 0 | R4.6 |
+| 通知履歴の保存失敗 | エラー記録（次回は重複排除の精度が下がる） | 1 | R4.3 |
 | Webhook URL 未設定 | そのジャンルをスキップして警告 | 0 | R8.7 |
 | Discord 429 | `retry_after` 待機後に再送 | — | R8.5 |
 | Discord 投稿の最終失敗 | エラー記録、他ジャンル継続 | 1 | R8.6 |
@@ -373,11 +440,14 @@ class DigestItem(BaseModel):
   - `config`: 正常系、各種不正パターン、自動フィード展開（GitHub / コミュニティ ON・OFF / URL 重複）
   - `collector`: `tests/fixtures/` の RSS 2.0・Atom・RDF サンプル解析、ウィンドウ境界、日時欠落、HTML 除去
   - `urlnorm`: トラッキングパラメータ・末尾スラッシュ・大文字小文字・フラグメント
-  - `analyzer`: `FakeLlmClient` で正常応答・存在しない ID・スキーマ不適合・固定ジャンル優先・URL を元データから付与すること
+  - `history`: 読み込み時の 24 時間超の破棄、ファイルなし・破損時の空履歴と警告、URL 照合、ジャンル別の通知済み一覧、記録・保存の往復
+  - `llm`: Interactions API へのリクエスト内容（`response_format`・`store=false`）、応答の検証、再試行、呼び出し間隔（SDK はモック）
+  - `analyzer`: `FakeLlmClient` で正常応答・存在しない ID・スキーマ不適合・固定ジャンル優先・URL を元データから付与すること・通知済みの出来事の除外
   - `selector`: 閾値・上限・ジャンル別上書き・並び順
   - `notifier`: Embed 生成、10 件 / 6000 文字での分割、429 再送、未設定スキップ（`respx` で httpx をモック）
   - `report`: 終了コード、秘密情報のマスク
-- **統合テスト**: フィクスチャフィード + `FakeLlmClient` + `DryRunNotifier` でパイプライン全体を実行し、出力内容と RunReport を検証
+- **統合テスト**: フィクスチャフィード + `FakeLlmClient` + `DryRunNotifier` でパイプライン全体を実行し、出力内容と RunReport を検証。
+  通知履歴ありの 2 回連続実行で、同じ URL・同じ出来事が 2 回目に通知されないこと、ドライランでは履歴が更新されないことを検証
 - **手動確認**: `workflow_dispatch` の `dry_run: true` で本番フィード・本物の Gemini を使い、Discord 投稿なしで内容を確認
 - 外部 API（RSS 取得・Gemini・Discord）はテストで実際に呼ばない
 
@@ -404,11 +474,13 @@ class DigestItem(BaseModel):
 | 3.1–3.5 | `collector.collect` |
 | 3.6, 3.7 | `collector` + `RunReport.warn` / `CollectError` |
 | 3.8 | `collector`（タイムアウト・User-Agent） |
-| 4.1–4.3 | `urlnorm.normalize_url` / `dedup_by_url` |
+| 4.1, 4.2 | `urlnorm.normalize_url` / `dedup_by_url` |
+| 4.3, 4.4, 4.6–4.8 | `history.NotificationHistory`、Actions のキャッシュ（`news-digest.yml`） |
+| 4.5 | `analyzer.digest`（`notified` 入力と `already_notified` 出力） |
 | 5.1, 5.2 | `analyzer.score`（バッチ）、`llm`（`min_interval_seconds`・再試行） |
 | 5.3–5.6, 5.10 | `analyzer.score`（プロンプト・後処理） |
 | 5.7, 5.8 | `analyzer.digest` |
-| 5.9 | `GeminiClient.generate_json`（JSON スキーマ）+ 検証 |
+| 5.9 | `GeminiClient.generate_json`（Interactions API の `response_format`）+ 検証 |
 | 5.11 | `settings.gemini.model` |
 | 6.1 | `analyzer.digest` のプロンプト |
 | 6.2, 6.5 | `DigestItem` の URL 等を元データから付与 |
