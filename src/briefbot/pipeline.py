@@ -65,7 +65,8 @@ def _prepare(options: RunOptions, env: Mapping[str, str], report: RunReport) -> 
     # ドライランでも Gemini は使うため必須
     api_key = (env.get(GEMINI_API_KEY_ENV) or "").strip()
     if not api_key:
-        report.config_error(f"環境変数 {GEMINI_API_KEY_ENV} が設定されていません")
+        # メッセージには環境変数の「名前」だけを含め、値（キー）は決して含めない
+        report.config_error("環境変数 GEMINI_API_KEY が設定されていません")
         return None
     return _Prepared(config=config, tz=tz, api_key=api_key)
 
