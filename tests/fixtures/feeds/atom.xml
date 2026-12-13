@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Sample Atom</title>
+  <id>urn:example:atom</id>
+  <updated>2026-12-12T20:00:00Z</updated>
+  <entry>
+    <title>Framework 2.0 released</title>
+    <id>urn:example:atom:1</id>
+    <link rel="alternate" href="https://atom.example.com/releases/2.0"/>
+    <published>2026-12-12T19:00:00Z</published>
+    <updated>2026-12-12T20:00:00Z</updated>
+    <summary type="html">&lt;p&gt;Version 2.0 brings &lt;code&gt;async&lt;/code&gt; support.&lt;/p&gt;</summary>
+  </entry>
+  <entry>
+    <title>Only updated date</title>
+    <id>urn:example:atom:2</id>
+    <link rel="alternate" href="https://atom.example.com/posts/updated-only"/>
+    <updated>2026-12-12T12:00:00Z</updated>
+    <content type="html">&lt;div&gt;Body from content&lt;/div&gt;</content>
+  </entry>
+</feed>

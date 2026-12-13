@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF xmlns="http://purl.org/rss/1.0/"
+         xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+         xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel rdf:about="https://rdf.example.jp/">
+    <title>Sample RDF</title>
+    <link>https://rdf.example.jp/</link>
+    <description>RSS 1.0 のサンプル</description>
+    <items>
+      <rdf:Seq>
+        <rdf:li rdf:resource="https://rdf.example.jp/vu/1"/>
+      </rdf:Seq>
+    </items>
+  </channel>
+  <item rdf:about="https://rdf.example.jp/vu/1">
+    <title>JVNVU#1: 製品 X に脆弱性</title>
+    <link>https://rdf.example.jp/vu/1</link>
+    <description>製品 X にクロスサイトスクリプティングの脆弱性があります。</description>
+    <dc:date>2026-12-13T03:00:00+09:00</dc:date>
+  </item>
+</rdf:RDF>
