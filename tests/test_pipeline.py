@@ -129,10 +129,12 @@ class RecordingNotifier:
 
     def __init__(self, fail: frozenset[str] = frozenset()) -> None:
         self.sent: dict[str, list[DigestItem]] = {}
+        self.called: list[str] = []
         self.fail = fail
 
     async def send(self, genre: GenreConfig, items: list[DigestItem], run_at: datetime) -> bool:
         assert run_at.utcoffset() == timedelta(hours=9)  # settings.timezone（Asia/Tokyo）
+        self.called.append(genre.id)
         if items:
             self.sent[genre.id] = list(items)
         return genre.id not in self.fail
@@ -218,7 +220,12 @@ class TestDryRun:
         assert "見出し:新しい脆弱性が公開" in text
         assert "https://news.example.com/articles/1?utm_source=rss" in text
         assert "見出し:Framework 2.0 released" in text
-        assert "経済" not in text
+        # 通知対象 0 件のジャンルも見出し（0 件）だけ出力する（R8.8）
+        assert (
+            "[ドライラン] 経済（economy）=====\n"
+            "--- メッセージ 1/1 ---\n"
+            "📰 2026-12-13 06:00 のニュース（0 件）"
+        ) in text
 
         assert report.counts["feeds_ok"] == 3
         assert report.counts["feeds_failed"] == 0
@@ -324,6 +331,9 @@ class TestPipeline:
         assert report.counts["articles_collected"] == 2
         assert report.counts["articles_deduped"] == 1
         assert _titles(notifier.sent["it-security"]) == ["見出し:同じ記事"]
+        # 通知対象 0 件のジャンルにも send を呼ぶ（見出しだけ投稿して停止と区別する。R8.8）
+        assert notifier.called == ["it-security", "lang-framework", "economy", "society"]
+        assert report.genre_counts["notified"]["lang-framework"] == 0
 
     @respx.mock
     def test_second_run_skips_notified_url_and_same_event(

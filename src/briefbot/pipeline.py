@@ -155,7 +155,8 @@ async def _run(
         report.count("candidates", len(genre_candidates), genre=genre.id)
         items = digest(genre, genre_candidates, ctx, llm, report, history.recent_digests(genre.id))
         items = limit_digests(items, rules[genre.id])
-        posted = await notifier.send(genre, items, run_at) if items else True
+        # 0 件でも見出しだけ投稿し、Discord 上で停止と区別できるようにする（R8.8）
+        posted = await notifier.send(genre, items, run_at)
         notified = len(items) if posted else 0
         report.count("notified", notified, genre=genre.id)
         if items and posted and not options.dry_run:

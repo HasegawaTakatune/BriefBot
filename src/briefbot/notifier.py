@@ -93,10 +93,16 @@ def build_messages(items: list[DigestItem], run_at: datetime) -> list[dict[str, 
     - 1 メッセージあたり Embed 10 件・合計 6000 文字以内に分割する（R8.4）
     - 見出し（`content`）は最初のメッセージにだけ付ける。日時は `run_at` のタイムゾーンで表示する
     - 本文中の `@everyone` などでメンションが飛ばないよう、メンションを無効にする
-    - 項目が 0 件なら空リスト（投稿しない。R8.8）
+    - 項目が 0 件なら、見出し（0 件）だけのメッセージを 1 つ返す（停止と区別するため。R8.8）
     """
     if not items:
-        return []
+        return [
+            {
+                "content": HEADING_TEMPLATE.format(run_at=run_at, count=0),
+                "embeds": [],
+                "allowed_mentions": {"parse": []},
+            }
+        ]
     chunks: list[list[dict[str, Any]]] = [[]]
     chunk_size = 0
     for item in items:
@@ -130,7 +136,7 @@ class Notifier(Protocol):
     async def send(self, genre: Genre, items: list[DigestItem], run_at: datetime) -> bool:
         """全メッセージの投稿に成功したら True（通知履歴への記録に使う。R4.7）。
 
-        項目が 0 件なら何も投稿せず True を返す。
+        項目が 0 件でも見出し（0 件）だけを投稿する（R8.8）。
         """
         ...
 
@@ -171,7 +177,7 @@ class DiscordWebhookNotifier:
     - HTTP 429 は `retry_after` 秒待って再送する（上限 `max_wait`。R8.5）
     - 5xx・タイムアウト・接続エラーは指数バックオフで最大 `max_retries` 回再試行する
     - 再試行後も失敗したら、そのジャンルの残りのメッセージは送らずにエラーを記録する（R8.6）
-    - 項目が 0 件のジャンルには投稿しない（R8.8）
+    - 項目が 0 件のジャンルには見出し（0 件）だけを投稿する（R8.8）
     """
 
     def __init__(
@@ -195,9 +201,6 @@ class DiscordWebhookNotifier:
 
     async def send(self, genre: Genre, items: list[DigestItem], run_at: datetime) -> bool:
         messages = build_messages(items, run_at)
-        if not messages:
-            logger.info("[%s] 通知対象がないため投稿しません", genre.id)
-            return True
         url = (self._env.get(genre.webhook_env) or "").strip()
         if not url:
             self._report.warn(
@@ -268,8 +271,6 @@ class DryRunNotifier:
 
     async def send(self, genre: Genre, items: list[DigestItem], run_at: datetime) -> bool:
         messages = build_messages(items, run_at)
-        if not messages:
-            return True
         out = self._out if self._out is not None else sys.stdout
         lines = [f"===== [ドライラン] {genre.name}（{genre.id}）====="]
         for index, message in enumerate(messages, start=1):

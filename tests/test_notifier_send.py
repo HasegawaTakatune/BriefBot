@@ -96,14 +96,17 @@ class TestDiscordWebhookNotifier:
         assert counts == [10, 2]
 
     @respx.mock
-    async def test_no_items_posts_nothing(self) -> None:
+    async def test_no_items_posts_heading_only(self) -> None:
         route = respx.post(WEBHOOK_URL).respond(204)
         report = RunReport()
 
         ok = await _notifier(report, SleepRecorder()).send(GENRE, [], RUN_AT)
 
         assert ok is True
-        assert route.call_count == 0
+        assert route.call_count == 1
+        body = json.loads(route.calls[0].request.content)
+        assert body["content"] == "📰 2026-12-13 06:00 のニュース（0 件）"
+        assert body["embeds"] == []
         assert report.warnings == []
 
     @respx.mock
@@ -255,13 +258,13 @@ class TestDryRunNotifier:
         assert "ITmedia NEWS" in text
         assert "★★★★☆" in text
 
-    async def test_no_items_prints_nothing(self) -> None:
+    async def test_no_items_prints_heading_only(self) -> None:
         out = io.StringIO()
 
         ok = await DryRunNotifier(out).send(GENRE, [], RUN_AT)
 
         assert ok is True
-        assert out.getvalue() == ""
+        assert "📰 2026-12-13 06:00 のニュース（0 件）" in out.getvalue()
 
     async def test_does_not_need_webhook_url(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(WEBHOOK_ENV, raising=False)

@@ -123,7 +123,7 @@ BriefBot の中核機能「news-digest」の要件を定義する。
 5. IF Discord から HTTP 429（レート制限）が返された THEN the system SHALL 指定された待機時間の経過後に再送する。
 6. IF あるジャンルへの投稿が再試行後も失敗した THEN the system SHALL エラーを記録して他のジャンルへの投稿を継続し、最終的に異常終了とする。
 7. IF あるジャンルの Webhook URL が未設定 THEN the system SHALL そのジャンルの投稿をスキップして警告を記録する。
-8. IF あるジャンルに通知対象の記事が 1 件もない THEN the system SHALL そのジャンルには投稿しない。
+8. IF あるジャンルに通知対象の記事が 1 件もない THEN the system SHALL そのジャンルに見出し（例:「📰 2026-12-13 18:00 のニュース（0 件）」）だけを投稿し、処理が停止していないことを利用者が確認できるようにする。
 
 ### Requirement 9: エラー処理とログ
 
