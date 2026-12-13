@@ -48,7 +48,8 @@ class FetchSettings(_ConfigModel):
 
 class GeminiSettings(_ConfigModel):
     model: NonEmptyStr = "gemini-2.5-flash"
-    temperature: float = Field(default=0.2, ge=0, le=2)
+    temperature: float | None = Field(default=None, ge=0, le=2)
+    """指定した場合のみ API に送る。Gemini 3.6 以降のモデルでは非推奨（無視される）。"""
     batch_size: int = Field(default=40, ge=1)
     min_interval_seconds: float = Field(default=6, ge=0)
     max_retries: int = Field(default=4, ge=0)
