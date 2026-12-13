@@ -124,3 +124,10 @@ def test_bundled_gemini_settings() -> None:
 
     assert config.settings.gemini.model == "gemini-3.8-flash"
     assert config.settings.gemini.temperature is None
+
+
+def test_bundled_history_settings() -> None:
+    history = load_config(CONFIG_DIR).settings.history
+
+    assert history.path == ".briefbot/history.json"
+    assert history.retention_hours == 24

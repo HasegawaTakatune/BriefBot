@@ -37,13 +37,13 @@
   - リポジトリ同梱の `config/` が `load_config` で検証を通ることをテスト
   - _Requirements: 2.7, 2.8_
 
-- [ ] 4. 重複排除
+- [x] 4. 重複排除
 - [x] 4.1 URL 正規化と重複排除
   - `urlnorm.py` に `normalize_url` と `dedup_by_url` を実装
   - トラッキングパラメータ（utm_* / fbclid / gclid）・末尾スラッシュ・大文字小文字・フラグメント・クエリ順の差異をテスト
   - 重複時に固定ジャンルフィード由来の記事が残ることをテスト
   - _Requirements: 4.1, 4.2_
-- [ ] 4.2 通知履歴（直近 24 時間の重複排除）
+- [x] 4.2 通知履歴（直近 24 時間の重複排除）
   - `history.py` に `HistoryEntry` / `NotifiedDigest` / `NotificationHistory`（load / is_notified / recent_digests / record / save）を実装
   - `settings.yaml` に `history`（path / retention_hours）を追加し、`config.py` の `Settings` で検証
   - `DigestItem` に `member_urls`（グループ全記事の正規化 URL）を追加

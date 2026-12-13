@@ -29,6 +29,7 @@ def _digest(title: str, importance: int, minutes: int = 0) -> DigestItem:
         source_name="ニュース",
         published_at=BASE_TIME + timedelta(minutes=minutes),
         related_count=1,
+        member_urls=[f"https://news.example.com/{title}"],
     )
 
 

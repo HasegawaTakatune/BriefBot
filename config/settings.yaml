@@ -21,3 +21,7 @@ summary_max_chars: 200           # 要約の最大文字数
 
 community_feeds:
   enabled: false                 # true にすると topics.yaml の zenn / qiita からフィードを追加する
+
+history:                         # 通知履歴（GitHub Actions ではキャッシュで実行間に引き継ぐ）
+  path: .briefbot/history.json   # 履歴ファイル
+  retention_hours: 24            # この時間内に通知した記事・同じ出来事は再通知しない

@@ -46,6 +46,7 @@ def make_digest(**overrides: Any) -> DigestItem:
         "source_name": "NHK 経済",
         "published_at": datetime(2026, 12, 13, 6, 0, tzinfo=UTC),
         "related_count": 1,
+        "member_urls": ["https://example.com/news/1"],
     }
     data.update(overrides)
     return DigestItem.model_validate(data)
@@ -141,3 +142,14 @@ class TestDigestItem:
     def test_rejects_related_count_below_one(self) -> None:
         with pytest.raises(ValidationError):
             make_digest(related_count=0)
+
+
+class TestDigestItemMemberUrls:
+    def test_keeps_member_urls(self) -> None:
+        item = make_digest(member_urls=["https://a.example/1", "https://b.example/2"])
+
+        assert item.member_urls == ["https://a.example/1", "https://b.example/2"]
+
+    def test_requires_at_least_one_member_url(self) -> None:
+        with pytest.raises(ValidationError):
+            make_digest(member_urls=[])

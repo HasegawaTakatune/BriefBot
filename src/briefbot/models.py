@@ -69,3 +69,5 @@ class DigestItem(_Model):
     published_at: AwareDatetime
     related_count: int = Field(ge=1)
     """同一出来事としてまとめた記事数。"""
+    member_urls: list[str] = Field(min_length=1)
+    """グループに含まれる全記事の正規化 URL（代表記事を含む。元データ。通知履歴に使う）。"""

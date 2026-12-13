@@ -325,6 +325,12 @@ def _build_digests(
                 source_name=rep.article.source.name,
                 published_at=rep.article.published_at,
                 related_count=len(members),
+                member_urls=[rep.article.normalized_url]
+                + [
+                    c.article.normalized_url
+                    for c in candidates
+                    if c.article.id in members and c.article.id != rep_id
+                ],
             )
         )
     return items

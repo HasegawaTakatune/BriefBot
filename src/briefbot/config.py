@@ -73,6 +73,15 @@ class CommunityFeedsSettings(_ConfigModel):
     enabled: bool = False
 
 
+class HistorySettings(_ConfigModel):
+    """通知履歴（直近の通知と同じ記事・出来事を再通知しないための履歴）。"""
+
+    path: NonEmptyStr = ".briefbot/history.json"
+    """履歴ファイルのパス（実行時のカレントディレクトリからの相対パス）。"""
+    retention_hours: int = Field(default=24, ge=1)
+    """この時間内に通知した記事・出来事は再通知しない。"""
+
+
 class Settings(_ConfigModel):
     """実行パラメータ（settings.yaml）。省略した項目は既定値を使う。"""
 
@@ -83,6 +92,7 @@ class Settings(_ConfigModel):
     selection: SelectionRule = SelectionRule()
     summary_max_chars: int = Field(default=200, ge=1)
     community_feeds: CommunityFeedsSettings = CommunityFeedsSettings()
+    history: HistorySettings = HistorySettings()
 
 
 # --- genres.yaml / feeds.yaml / topics.yaml ------------------------------------------------
