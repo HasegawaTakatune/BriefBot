@@ -93,7 +93,7 @@
   - _Requirements: 4.5_
 
 - [ ] 8. Discord 通知
-- [ ] 8.1 メッセージ組み立て
+- [x] 8.1 メッセージ組み立て
   - DigestItem から Webhook ペイロード（見出し content、Embed: タイトル・URL・要約・配信元・重要度★・公開日時・色）を生成する関数を実装
   - Embed 10 件 / 合計 6000 文字 / タイトル 256 文字の制限に従う分割をテスト
   - _Requirements: 8.3, 8.4_
