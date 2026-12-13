@@ -51,6 +51,22 @@ class TestLoadConfigValid:
         assert config.settings.selection == SelectionRule(threshold=4, max_items=10)
         assert config.settings.summary_max_chars == 200
         assert config.settings.community_feeds.enabled is False
+        assert config.settings.history.path == ".briefbot/history.json"
+        assert config.settings.history.retention_hours == 24
+
+    def test_history_settings(self, write_config: ConfigWriter) -> None:
+        settings = {"history": {"path": "state/h.json", "retention_hours": 36}}
+
+        history = load_config(write_config(settings=settings)).settings.history
+
+        assert (history.path, history.retention_hours) == ("state/h.json", 36)
+
+    @pytest.mark.parametrize("history", [{"retention_hours": 0}, {"path": ""}, {"unknown": 1}])
+    def test_invalid_history_settings(self, write_config: ConfigWriter, history: object) -> None:
+        with pytest.raises(ConfigError) as exc_info:
+            load_config(write_config(settings={"history": history}))
+
+        assert any("history" in p for p in exc_info.value.problems)
 
     def test_optional_topic_fields(self, write_config: ConfigWriter) -> None:
         topics = {"topics": [{"name": "Python", "keywords": ["Python"]}]}

@@ -60,14 +60,19 @@ BriefBot の中核機能「news-digest」の要件を定義する。
 7. IF 有効な全フィードの取得に失敗した THEN the system SHALL 異常終了する。
 8. The system SHALL フィード取得時に適切なタイムアウトを設定し、識別可能な User-Agent を送信する。
 
-### Requirement 4: URL ベースの事前重複排除
+### Requirement 4: 重複排除（実行内・直近 24 時間）
 
-**User Story:** As a ビジネスマン, I want 同じ記事が二重に届かないこと, so that 通知を効率よく読める。
+**User Story:** As a ビジネスマン, I want 同じ記事・同じ出来事が 1 日のうちに二重に届かないこと, so that 朝と夕方の通知を効率よく読める。
 
 #### Acceptance Criteria
 1. WHEN 複数のフィードから同一 URL の記事が収集された THEN the system SHALL 1 件にまとめてから Gemini に渡す。
 2. The system SHALL URL の比較時に、トラッキング用クエリパラメータ（`utm_*` など）と末尾スラッシュの差異を無視する。
-3. The system SHALL 重複排除を 1 回の実行で収集した記事の範囲内でのみ行い、過去の実行の投稿履歴は保持しない。
+3. The system SHALL 通知した記事の履歴（URL・見出し・要約・通知日時）を実行をまたいで保持し、通知から 24 時間を過ぎた履歴は破棄する。
+4. WHEN 収集した記事の URL が直近 24 時間以内に通知した記事の URL と一致する THEN the system SHALL その記事を Gemini に渡す前に除外する。
+5. WHEN 記事が直近 24 時間以内に同じジャンルで通知した記事と同一の出来事を扱うと Gemini が判定した THEN the system SHALL その記事を通知しない。ただし、通知済みの内容に新しい事実が加わった続報は同一の出来事とみなさず、通知対象とする。
+6. IF 通知履歴が存在しない、または読み込めない THEN the system SHALL 警告を記録し、履歴が空であるものとして処理を継続する。
+7. The system SHALL Discord への投稿に成功した記事のみを通知履歴に記録する。
+8. WHERE ドライランモードが指定された場合 the system SHALL 通知履歴を更新しない。
 
 ### Requirement 5: Gemini による分析（ジャンル判定・重要度付け・重複排除・要約）
 
@@ -128,5 +133,5 @@ BriefBot の中核機能「news-digest」の要件を定義する。
 1. IF Gemini API の呼び出しがレート制限・一時的エラーで失敗した THEN the system SHALL 指数バックオフで所定回数まで再試行する。
 2. IF あるバッチの Gemini 分析が再試行後も失敗した THEN the system SHALL そのバッチの記事を通知せず（未要約のまま投稿しない）、エラーを記録して残りのバッチを継続する。
 3. IF 処理中にエラーが 1 件以上発生した THEN the system SHALL 処理完了後に非ゼロの終了コードで終了し、GitHub Actions の失敗として検知できるようにする。
-4. The system SHALL 実行ごとに、取得フィード数・収集記事数・重複排除後件数・通知件数（ジャンル別）・エラー件数をログに出力する。
+4. The system SHALL 実行ごとに、取得フィード数・収集記事数・重複排除後件数・通知履歴による除外件数・通知件数（ジャンル別）・エラー件数をログに出力する。
 5. The system SHALL API キーや Webhook URL をログに出力しない。
