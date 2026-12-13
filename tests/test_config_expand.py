@@ -2,6 +2,7 @@
 
 import copy
 from typing import Any
+from urllib.parse import urlsplit
 
 from briefbot.config import expand_feeds, load_config
 from briefbot.models import FeedSource
@@ -57,7 +58,8 @@ class TestExpandFeeds:
         feeds = expand_feeds(config)
 
         assert all(f.origin != "community" for f in feeds)
-        assert not any("zenn.dev" in str(f.url) or "qiita.com" in str(f.url) for f in feeds)
+        community_hosts = {"zenn.dev", "qiita.com"}
+        assert not any(urlsplit(str(f.url)).hostname in community_hosts for f in feeds)
 
     def test_community_feeds_are_added_when_enabled(self, write_config: ConfigWriter) -> None:
         config = load_config(write_config(settings=settings_with_community(True)))
