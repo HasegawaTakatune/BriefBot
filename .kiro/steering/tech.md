@@ -31,7 +31,7 @@ inclusion: always
 - **Discord Webhook**（Bot は使わない）
   - ジャンルごとのチャンネルに 1 つずつ Webhook URL を発行
 - **GitHub Actions**（実行基盤）
-  - 毎日 JST 6:00 / 18:00 に実行（cron は UTC 指定: `0 21 * * *` / `0 9 * * *`）
+  - 毎日 JST 5:37 / 17:37 に実行し、6:00・18:00 ごろに届ける（cron は UTC 指定: `37 20 * * *` / `37 8 * * *`。毎時 0 分は混雑で遅延しやすいため避ける）
   - 手動実行用に `workflow_dispatch` も用意する
 
 ## 秘密情報

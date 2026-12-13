@@ -27,7 +27,7 @@ BriefBot の中核機能「news-digest」の要件を定義する。
 **User Story:** As a ビジネスマン, I want 毎日決まった時刻にニュースが届くこと, so that 朝と夕方の決まったタイミングで最新情報をまとめて確認できる。
 
 #### Acceptance Criteria
-1. The system SHALL GitHub Actions のスケジュール実行により、毎日 JST 6:00 と JST 18:00 に起動する（cron は UTC `0 21 * * *` / `0 9 * * *`）。
+1. The system SHALL GitHub Actions のスケジュール実行により、毎日 JST 5:37 と JST 17:37 に起動し、6:00・18:00 ごろに通知が届くようにする（cron は UTC `37 20 * * *` / `37 8 * * *`。GitHub Actions は毎時 0 分が混雑して遅延・欠落しやすいため、0 分を避けて少し早めに開始する）。
 2. The system SHALL GitHub Actions の手動実行（`workflow_dispatch`）でも起動できる。
 3. The system SHALL ローカル環境からコマンド 1 つで同じ処理を実行できる。
 4. WHERE ドライランモードが指定された場合 the system SHALL Discord へ投稿せず、投稿予定の内容を標準出力に出力する。

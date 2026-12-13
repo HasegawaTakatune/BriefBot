@@ -2,7 +2,7 @@
 
 複数のニュースサイトの RSS フィードから記事を集め、Gemini API で重要度付け・ジャンル判定・重複排除・要約を行い、
 重要なニュースだけをジャンル別の Discord チャンネルへ Webhook で通知するバッチです。
-GitHub Actions で毎日 **JST 6:00 / 18:00** に実行します。
+GitHub Actions で毎日 **JST 6:00 / 18:00 ごろ** に届くよう実行します（開始は 5:37 / 17:37）。
 
 | ジャンル | Discord Webhook の Secret 名 |
 |---|---|
@@ -38,7 +38,7 @@ Webhook の Secret が未登録のジャンルは、投稿をスキップして�
 ## 実行方法
 
 ### GitHub Actions（`.github/workflows/news-digest.yml`）
-- 定期実行: 毎日 JST 6:00 / 18:00（cron `0 21 * * *` / `0 9 * * *`。GitHub 側の混雑で遅れることがあります）
+- 定期実行: 毎日 JST 5:37 / 17:37 に開始（cron `37 20 * * *` / `37 8 * * *`）。毎時 0 分の混雑を避けて少し早めに開始し、6:00 / 18:00 ごろに届くようにしています
 - 手動実行: 「Run workflow」から。`dry_run` にチェックすると Discord に投稿せず、投稿予定の内容をログに出力します
 - 通知履歴は GitHub Actions のキャッシュ（`actions/cache/restore` / `save`）で実行間に引き継ぎます
   - 実行ごとに `briefbot-history-<run_id>-<run_attempt>` のキーで保存し、次の実行で最新のものを復元します
