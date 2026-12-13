@@ -98,7 +98,7 @@
   - Embed 10 件 / 合計 6000 文字 / タイトル 256 文字の制限に従う分割をテスト
   - _Requirements: 8.3, 8.4_
 - [x] 8.2 Webhook 送信とドライラン
-  - `DiscordWebhookNotifier` を実装（環境変数から URL 取得、未設定時スキップ・警告、429 の retry_after 待機、5xx 再試行、最終失敗時の error 記録、0 件時は投稿しない、全メッセージの投稿に成功したら True を返す）
+  - `DiscordWebhookNotifier` を実装（環境変数から URL 取得、未設定時スキップ・警告、429 の retry_after 待機、5xx 再試行、最終失敗時の error 記録、0 件時は見出し（0 件）だけ投稿、全メッセージの投稿に成功したら True を返す）
   - `DryRunNotifier` を実装（標準出力へ整形表示）
   - respx で各ケースをテスト
   - _Requirements: 1.4, 8.1, 8.2, 8.5, 8.6, 8.7, 8.8_

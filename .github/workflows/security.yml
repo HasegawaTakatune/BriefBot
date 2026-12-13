@@ -1,0 +1,57 @@
+name: security
+
+# 依存パッケージの既知の脆弱性と、Python のサポート期限を定期的に確認する
+on:
+  schedule:
+    - cron: "0 0 * * 1" # 毎週月曜 JST 9:00
+  pull_request:
+    paths:
+      - pyproject.toml
+      - uv.lock
+      - .python-version
+      - .github/workflows/security.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    name: Python パッケージの脆弱性チェック（pip-audit）
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      # uv.lock で固定されたバージョン（開発用を含む全依存）をハッシュ付きで書き出す
+      - name: Export locked dependencies
+        run: uv export --frozen --all-groups --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
+
+      # 既知の脆弱性（PyPI Advisory / OSV）が 1 件でもあれば失敗する
+      - name: Audit with pip-audit
+        run: uvx pip-audit --strict --disable-pip --requirement "$RUNNER_TEMP/requirements.txt"
+
+  python-runtime:
+    name: Python のサポート期限チェック
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Python 本体の脆弱性修正は、uv が実行のたびに 3.12 系の最新パッチ版を使うため自動で取り込まれる。
+      # ここでは 3.12 系自体のサポート（セキュリティ修正）期限が近づいていないかを確認する
+      - name: Check Python end-of-life
+        run: |
+          version="$(cat .python-version)"
+          eol="$(curl -fsSL "https://endoflife.date/api/python/${version}.json" | jq -r '.eol')"
+          echo "Python ${version} のサポート期限: ${eol}"
+          days_left=$(( ( $(date -d "$eol" +%s) - $(date +%s) ) / 86400 ))
+          if [ "$days_left" -lt 0 ]; then
+            echo "::error::Python ${version} はサポートが終了しています（${eol}）。.python-version と pyproject.toml を更新してください"
+            exit 1
+          elif [ "$days_left" -lt 180 ]; then
+            echo "::warning::Python ${version} のサポート終了まで残り ${days_left} 日です（${eol}）。更新を計画してください"
+          fi

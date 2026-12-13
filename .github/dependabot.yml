@@ -1,0 +1,29 @@
+# 依存パッケージと GitHub Actions の更新・脆弱性修正の PR を自動で作成する
+version: 2
+updates:
+  # Python パッケージ（pyproject.toml / uv.lock）
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    # 通常の更新は 1 つの PR にまとめる（脆弱性修正はまとめずに個別の PR になる）
+    groups:
+      python-dependencies:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
+
+  # GitHub Actions（ワークフローで使うアクションのバージョン）
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    groups:
+      github-actions:
+        patterns: ["*"]
+    open-pull-requests-limit: 5

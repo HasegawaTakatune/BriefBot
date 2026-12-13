@@ -88,8 +88,14 @@ class TestBuildEmbed:
 
 
 class TestBuildMessages:
-    def test_empty_items_give_no_messages(self) -> None:
-        assert build_messages([], RUN_AT) == []
+    def test_empty_items_give_heading_only_message(self) -> None:
+        assert build_messages([], RUN_AT) == [
+            {
+                "content": "📰 2026-12-13 06:00 のニュース（0 件）",
+                "embeds": [],
+                "allowed_mentions": {"parse": []},
+            }
+        ]
 
     def test_single_message_with_heading(self) -> None:
         messages = build_messages([_item(1), _item(2)], RUN_AT)
