@@ -69,7 +69,7 @@ BriefBot の中核機能「news-digest」の要件を定義する。
 2. The system SHALL URL の比較時に、トラッキング用クエリパラメータ（`utm_*` など）と末尾スラッシュの差異を無視する。
 3. The system SHALL 通知した記事の履歴（URL・見出し・要約・通知日時）を実行をまたいで保持し、通知から 24 時間を過ぎた履歴は破棄する。
 4. WHEN 収集した記事の URL が直近 24 時間以内に通知した記事の URL と一致する THEN the system SHALL その記事を Gemini に渡す前に除外する。
-5. WHEN 記事が直近 24 時間以内に同じジャンルで通知した記事と同一の出来事を扱うと Gemini が判定した THEN the system SHALL その記事を通知しない。
+5. WHEN 記事が直近 24 時間以内に同じジャンルで通知した記事と同一の出来事を扱うと Gemini が判定した THEN the system SHALL その記事を通知しない。ただし、通知済みの内容に新しい事実が加わった続報は同一の出来事とみなさず、通知対象とする。
 6. IF 通知履歴が存在しない、または読み込めない THEN the system SHALL 警告を記録し、履歴が空であるものとして処理を継続する。
 7. The system SHALL Discord への投稿に成功した記事のみを通知履歴に記録する。
 8. WHERE ドライランモードが指定された場合 the system SHALL 通知履歴を更新しない。

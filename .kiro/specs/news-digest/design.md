@@ -204,7 +204,7 @@ def digest(genre: Genre, candidates: list[ScoredArticle], ctx: AnalysisContext, 
 ```
 - 入力: 選定候補の ID・タイトル・本文概要・フィード名・重要度、および直近 24 時間に同ジャンルで通知済みの見出し・要約（`notified`、URL は渡さない）
 - 指示: 入力の情報のみに基づき要約すること、推測や外部知識で補わないこと、日本語 200 文字以内、英語記事も日本語で要約すること。
-  各グループが通知済みの出来事と同じかを判定すること（同じ出来事の続報でも、通知済みの内容に重要な新事実が加わっていなければ同じとみなす）
+  各グループが通知済みの出来事と同じかを判定すること（通知済みの内容に新しい事実が加わった続報は「同じ」とみなさず、通知する）
 - 出力スキーマ: `[{representative_id, member_ids: [id], title_ja, summary, already_notified: bool}]`
 - 後処理:
   - `already_notified=true` のグループは除外し、件数を集計する（R4.5）
