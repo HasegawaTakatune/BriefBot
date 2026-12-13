@@ -5,6 +5,7 @@ import re
 from typing import Any
 
 from briefbot.analyzer import DigestResponse, digest
+from briefbot.history import NotifiedDigest
 from briefbot.llm import FakeLlmClient, LlmError
 from briefbot.models import ScoredArticle
 from briefbot.report import RunReport
@@ -14,13 +15,18 @@ GENRE = GENRES[0]  # it-security
 
 
 def _group(
-    rep: str, members: list[str] | None = None, title: str = "日本語タイトル", summary: str = "要約"
+    rep: str,
+    members: list[str] | None = None,
+    title: str = "日本語タイトル",
+    summary: str = "要約",
+    already_notified: bool = False,
 ) -> dict[str, Any]:
     return {
         "representative_id": rep,
         "member_ids": members if members is not None else [rep],
         "title_ja": title,
         "summary": summary,
+        "already_notified": already_notified,
     }
 
 
@@ -36,11 +42,15 @@ def _candidates() -> list[ScoredArticle]:
     ]
 
 
-def _articles_in_prompt(prompt: str) -> list[dict[str, Any]]:
-    match = re.search(r"<articles>\s*(.*?)\s*</articles>", prompt, re.DOTALL)
-    assert match
+def _block(prompt: str, tag: str) -> list[dict[str, Any]]:
+    match = re.search(rf"<{tag}>\s*(.*?)\s*</{tag}>", prompt, re.DOTALL)
+    assert match, f"プロンプトに <{tag}> ブロックがない"
     data: list[dict[str, Any]] = json.loads(match.group(1))
     return data
+
+
+def _articles_in_prompt(prompt: str) -> list[dict[str, Any]]:
+    return _block(prompt, "articles")
 
 
 class TestDigestRequest:
@@ -191,6 +201,104 @@ class TestDigestFailure:
 
     def test_schema_mismatch_records_error(self) -> None:
         llm = FakeLlmClient([{"groups": [{"representative_id": "a1"}]}])
+        report = RunReport()
+
+        assert digest(GENRE, _candidates(), context(), llm, report) == []
+        assert report.exit_code == 1
+
+
+class TestDigestMemberUrls:
+    def test_member_urls_are_normalized_urls_with_representative_first(self) -> None:
+        candidates = _candidates()
+        llm = FakeLlmClient([_respond(_group("a2", ["a1", "a2", "a3"]))])
+
+        [item] = digest(GENRE, candidates, context(), llm, RunReport())
+
+        assert item.member_urls == [
+            candidates[1].article.normalized_url,
+            candidates[0].article.normalized_url,
+            candidates[2].article.normalized_url,
+        ]
+        assert all("utm_" not in url for url in item.member_urls)
+
+
+NOTIFIED = [
+    NotifiedDigest(
+        title="製品 X に深刻な脆弱性", summary="製品 X に任意コード実行の脆弱性が見つかった。"
+    ),
+    NotifiedDigest(
+        title="クラウド Y で大規模障害", summary="クラウド Y の東京リージョンで障害が発生した。"
+    ),
+]
+
+
+class TestDigestNotified:
+    def test_prompt_contains_notified_digests_without_url(self) -> None:
+        llm = FakeLlmClient([_respond()])
+
+        digest(GENRE, _candidates(), context(), llm, RunReport(), notified=NOTIFIED)
+
+        prompt = llm.prompts[0]
+        assert _block(prompt, "notified") == [
+            {"title": n.title, "summary": n.summary} for n in NOTIFIED
+        ]
+        assert "already_notified" in prompt
+        assert "続報" in prompt
+        assert "https://" not in prompt
+
+    def test_prompt_has_empty_notified_block_by_default(self) -> None:
+        llm = FakeLlmClient([_respond()])
+
+        digest(GENRE, _candidates(), context(), llm, RunReport())
+
+        assert _block(llm.prompts[0], "notified") == []
+
+    def test_excludes_already_notified_groups_and_counts_them(self) -> None:
+        llm = FakeLlmClient(
+            [
+                _respond(
+                    _group("a1", ["a1", "a2"], already_notified=True),
+                    _group("a3", title="続報", already_notified=False),
+                )
+            ]
+        )
+        report = RunReport()
+
+        items = digest(GENRE, _candidates(), context(), llm, report, notified=NOTIFIED)
+
+        assert [i.title for i in items] == ["続報"]
+        assert report.genre_counts["digest_already_notified"] == {"it-security": 1}
+        assert report.errors == []
+
+    def test_members_of_notified_group_are_not_reused(self) -> None:
+        llm = FakeLlmClient(
+            [
+                _respond(
+                    _group("a1", ["a1", "a2"], already_notified=True),
+                    _group("a3", ["a3", "a2"]),
+                )
+            ]
+        )
+
+        [item] = digest(GENRE, _candidates(), context(), llm, RunReport(), notified=NOTIFIED)
+
+        assert item.related_count == 1
+
+    def test_already_notified_is_required_in_schema(self) -> None:
+        llm = FakeLlmClient(
+            [
+                {
+                    "groups": [
+                        {
+                            "representative_id": "a1",
+                            "member_ids": ["a1"],
+                            "title_ja": "t",
+                            "summary": "s",
+                        }
+                    ]
+                }
+            ]
+        )
         report = RunReport()
 
         assert digest(GENRE, _candidates(), context(), llm, report) == []

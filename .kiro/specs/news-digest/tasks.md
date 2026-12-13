@@ -73,7 +73,7 @@
   - リクエスト内容・応答の検証・再試行・呼び出し間隔のテストを Interactions API 用に更新（SDK はモック）
   - _Requirements: 5.2, 5.9, 5.11, 9.1_
 
-- [ ] 7. Gemini 分析
+- [x] 7. Gemini 分析
 - [x] 7.1 第 1 段: 採点（score）
   - `analyzer.score` を実装（バッチ分割、ID・タイトル・概要・フィード名・固定ジャンルによる入力、URL を渡さない、ジャンル定義・追跡対象・重要度基準・除外基準を含むプロンプト）
   - FakeLlmClient で、固定ジャンル優先・excluded 除外・sufficient=false 除外・存在しない ID 破棄・バッチ失敗時の除外と error 記録をテスト
@@ -87,7 +87,7 @@
   - URL・配信元・公開日時・重要度を代表記事の元データから付与することをテスト
   - 存在しない ID の破棄、ID の重複所属の解消、空要約の破棄、200 文字超の切り詰め、失敗時の error 記録をテスト
   - _Requirements: 5.7, 5.8, 6.1, 6.2, 6.3, 6.5, 9.2_
-- [ ] 7.4 通知済みの出来事の除外（digest）
+- [x] 7.4 通知済みの出来事の除外（digest）
   - `digest` に `notified`（直近 24 時間に同ジャンルで通知済みの見出し・要約）を渡し、プロンプトと出力スキーマ（`already_notified`）に追加
   - `already_notified=true` のグループの除外と件数の集計、`member_urls` の付与、`notified` に URL を含めないことをテスト
   - _Requirements: 4.5_
