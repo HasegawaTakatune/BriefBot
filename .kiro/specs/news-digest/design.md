@@ -26,7 +26,7 @@ Gemini を 2 段階に分けるのは、(a) 第 1 段で件数を大きく絞り
 
 ```mermaid
 flowchart LR
-  subgraph GA[GitHub Actions: cron JST 6:00 / 18:00]
+  subgraph GA[GitHub Actions: cron JST 5:37 / 17:37]
     MAIN[__main__ / CLI]
   end
   CFG[(config/*.yaml)] --> LOAD[config.loader]
@@ -258,8 +258,8 @@ class RunReport:
 ```yaml
 on:
   schedule:
-    - cron: "0 21 * * *"   # JST 6:00
-    - cron: "0 9 * * *"    # JST 18:00
+    - cron: "37 20 * * *"  # JST 5:37
+    - cron: "37 8 * * *"   # JST 17:37
   workflow_dispatch:
     inputs:
       dry_run: { type: boolean, default: false }

@@ -2,8 +2,8 @@ name: news-digest
 
 on:
   schedule:
-    - cron: "0 21 * * *" # JST 6:00
-    - cron: "0 9 * * *" # JST 18:00
+    - cron: "37 20 * * *" # JST 5:37（毎時 0 分の混雑を避け、6:00 ごろに届くよう少し早めに開始）
+    - cron: "37 8 * * *" # JST 17:37（同上。18:00 ごろに届く）
   workflow_dispatch:
     inputs:
       dry_run:

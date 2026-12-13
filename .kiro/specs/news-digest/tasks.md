@@ -116,7 +116,7 @@
   - _Requirements: 1.3, 1.4_
 
 - [x] 10. GitHub Actions ワークフロー
-  - `.github/workflows/news-digest.yml` を作成（cron `0 21 * * *` / `0 9 * * *`、`workflow_dispatch` の dry_run 入力、concurrency、timeout、uv セットアップ、Secrets の受け渡し）
+  - `.github/workflows/news-digest.yml` を作成（cron `37 20 * * *` / `37 8 * * *`、`workflow_dispatch` の dry_run 入力、concurrency、timeout、uv セットアップ、Secrets の受け渡し）
   - 通知履歴を `actions/cache/restore`（`restore-keys` で直近の履歴）で復元し、実行後に `actions/cache/save`（実行ごとに別のキー、失敗時も保存、ドライラン時は保存しない）で保存
   - アクションのバージョンを最新安定版に固定
   - `.github/workflows/ci.yml` を作成（push / PR 時に ruff・mypy・pytest を実行）
