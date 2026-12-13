@@ -92,12 +92,12 @@
   - `already_notified=true` のグループの除外と件数の集計、`member_urls` の付与、`notified` に URL を含めないことをテスト
   - _Requirements: 4.5_
 
-- [ ] 8. Discord 通知
+- [x] 8. Discord 通知
 - [x] 8.1 メッセージ組み立て
   - DigestItem から Webhook ペイロード（見出し content、Embed: タイトル・URL・要約・配信元・重要度★・公開日時・色）を生成する関数を実装
   - Embed 10 件 / 合計 6000 文字 / タイトル 256 文字の制限に従う分割をテスト
   - _Requirements: 8.3, 8.4_
-- [ ] 8.2 Webhook 送信とドライラン
+- [x] 8.2 Webhook 送信とドライラン
   - `DiscordWebhookNotifier` を実装（環境変数から URL 取得、未設定時スキップ・警告、429 の retry_after 待機、5xx 再試行、最終失敗時の error 記録、0 件時は投稿しない、全メッセージの投稿に成功したら True を返す）
   - `DryRunNotifier` を実装（標準出力へ整形表示）
   - respx で各ケースをテスト
