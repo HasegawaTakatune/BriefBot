@@ -43,13 +43,13 @@
   - 重複時に固定ジャンルフィード由来の記事が残ることをテスト
   - _Requirements: 4.1, 4.2, 4.3_
 
-- [ ] 5. フィード収集
+- [x] 5. フィード収集
 - [x] 5.1 フィード解析と記事抽出
   - `tests/fixtures/` に RSS 2.0・Atom・RDF のサンプルを用意
   - フィードのバイト列から `Article` を生成する関数を実装（published → updated の順で日時採用、HTML 除去、800 文字切り詰め、短い ID 採番）
   - 収集ウィンドウの境界、日時欠落・URL 欠落の除外をテスト
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5_
-- [ ] 5.2 並行取得とエラー処理
+- [x] 5.2 並行取得とエラー処理
   - `collect(feeds, window, report)` を httpx.AsyncClient で実装（同時接続数・タイムアウト・User-Agent）
   - respx で一部失敗（タイムアウト / 404 / 解析不能）時に警告して継続すること、全失敗時に `CollectError` となることをテスト
   - _Requirements: 3.6, 3.7, 3.8_

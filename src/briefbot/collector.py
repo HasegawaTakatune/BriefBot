@@ -1,6 +1,8 @@
 """フィードの取得・解析と、収集ウィンドウ内の記事の抽出。"""
 
+import asyncio
 import calendar
+import logging
 import re
 import time
 from collections.abc import Iterator, MutableMapping
@@ -12,9 +14,18 @@ from typing import Any, Final
 from urllib.parse import urlsplit
 
 import feedparser
+import httpx
 
 from briefbot.models import Article, FeedSource
+from briefbot.report import RunReport
 from briefbot.urlnorm import normalize_url
+
+logger = logging.getLogger(__name__)
+
+STAGE: Final = "collect"
+USER_AGENT: Final = "BriefBot/0.1 (RSS reader)"
+DEFAULT_TIMEOUT_SECONDS: Final = 15.0
+DEFAULT_CONCURRENCY: Final = 10
 
 SUMMARY_MAX_CHARS: Final = 800
 """本文概要の最大文字数。"""
@@ -23,6 +34,10 @@ ELLIPSIS: Final = "…"
 
 class FeedParseError(Exception):
     """フィードの内容を RSS / Atom / RDF として解析できない。"""
+
+
+class CollectError(Exception):
+    """有効なフィードを 1 件も取得できなかった（R3.7）。"""
 
 
 @dataclass(frozen=True)
@@ -192,4 +207,88 @@ def parse_feed(
                 source=source,
             )
         )
+    return articles
+
+
+# --- 並行取得 ------------------------------------------------------------------------------
+
+
+def _describe_fetch_error(exc: httpx.HTTPError) -> str:
+    if isinstance(exc, httpx.TimeoutException):
+        return f"タイムアウトしました（{type(exc).__name__}）"
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"HTTP {exc.response.status_code} が返されました"
+    if isinstance(exc, httpx.TransportError):
+        return f"接続に失敗しました（{type(exc).__name__}: {exc}）"
+    return f"取得に失敗しました（{type(exc).__name__}: {exc}）"
+
+
+async def _fetch(
+    client: httpx.AsyncClient, source: FeedSource, semaphore: asyncio.Semaphore
+) -> bytes:
+    async with semaphore:
+        response = await client.get(str(source.url))
+        response.raise_for_status()
+        return response.content
+
+
+async def collect(
+    feeds: list[FeedSource],
+    window: TimeWindow,
+    report: RunReport,
+    *,
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    concurrency: int = DEFAULT_CONCURRENCY,
+) -> list[Article]:
+    """全フィードを並行取得・解析し、収集ウィンドウ内の記事を返す。
+
+    - 同時接続数・タイムアウトを制限し、識別可能な User-Agent で取得する（R3.8）
+    - 取得・解析に失敗したフィードは `report.warn()` してスキップする（R3.6）
+    - 1 件も取得できなかった場合（フィードが 0 件の場合を含む）は `CollectError`（R3.7）
+    - 記事 ID はフィードの並び順に採番する（取得完了の順序に左右されない）
+    """
+    report.count("feeds_total", len(feeds))
+    if not feeds:
+        raise CollectError("収集対象のフィードがありません")
+
+    semaphore = asyncio.Semaphore(concurrency)
+    async with httpx.AsyncClient(
+        timeout=timeout_seconds,
+        headers={"User-Agent": USER_AGENT},
+        follow_redirects=True,
+    ) as client:
+        results = await asyncio.gather(
+            *(_fetch(client, source, semaphore) for source in feeds), return_exceptions=True
+        )
+
+    ids = article_ids()
+    stats: dict[str, int] = {}
+    articles: list[Article] = []
+    succeeded = 0
+    for source, result in zip(feeds, results, strict=True):
+        if isinstance(result, BaseException):
+            if not isinstance(result, httpx.HTTPError):
+                raise result
+            report.warn(
+                STAGE, f"フィード '{source.name}' をスキップします: {_describe_fetch_error(result)}"
+            )
+            continue
+        try:
+            articles.extend(parse_feed(result, source, window, ids, stats))
+        except FeedParseError as exc:
+            report.warn(
+                STAGE, f"フィード '{source.name}' をスキップします: 解析できません（{exc}）"
+            )
+            continue
+        succeeded += 1
+
+    report.count("feeds_ok", succeeded)
+    report.count("feeds_failed", len(feeds) - succeeded)
+    report.count("articles_collected", len(articles))
+    for key, value in stats.items():
+        report.count(key, value)
+    logger.info("収集: フィード %d/%d 件成功、記事 %d 件", succeeded, len(feeds), len(articles))
+
+    if succeeded == 0:
+        raise CollectError(f"すべてのフィード（{len(feeds)} 件）の取得に失敗しました")
     return articles
