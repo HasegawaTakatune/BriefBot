@@ -66,7 +66,7 @@
   - `analyzer.score` を実装（バッチ分割、ID・タイトル・概要・フィード名・固定ジャンルによる入力、URL を渡さない、ジャンル定義・追跡対象・重要度基準・除外基準を含むプロンプト）
   - FakeLlmClient で、固定ジャンル優先・excluded 除外・sufficient=false 除外・存在しない ID 破棄・バッチ失敗時の除外と error 記録をテスト
   - _Requirements: 5.1, 5.3, 5.4, 5.5, 5.6, 5.10, 6.3, 6.4, 9.2_
-- [ ] 7.2 候補の選定
+- [x] 7.2 候補の選定
   - `selector.select_candidates` と `limit_digests` を実装
   - 閾値・`max_items × 3` の候補上限・最終上限・重要度 → 公開日時の並び順・ジャンル別上書きをテスト
   - _Requirements: 7.1, 7.2, 7.3_
