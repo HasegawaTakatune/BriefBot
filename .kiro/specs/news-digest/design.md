@@ -276,7 +276,7 @@ jobs:
       - uses: actions/cache/restore
         with:
           path: .briefbot/history.json
-          key: briefbot-history-${{ github.run_id }}
+          key: briefbot-history-${{ github.run_id }}-${{ github.run_attempt }}   # Re-run 時もキーが重複しないよう run_attempt を含める
           restore-keys: briefbot-history-
       - run: uv run python -m briefbot ${{ inputs.dry_run && '--dry-run' || '' }}
         env:
@@ -290,7 +290,7 @@ jobs:
         if: ${{ always() && !inputs.dry_run && hashFiles('.briefbot/history.json') != '' }}
         with:
           path: .briefbot/history.json
-          key: briefbot-history-${{ github.run_id }}
+          key: briefbot-history-${{ github.run_id }}-${{ github.run_attempt }}   # Re-run 時もキーが重複しないよう run_attempt を含める
 ```
 - キャッシュは 7 日間アクセスがないと削除されるが、1 日 2 回の実行で毎回参照されるため実運用では残る。削除された場合は R4.6 により履歴なしで動作する
 （アクションのバージョンは実装時に最新安定版へ固定する）

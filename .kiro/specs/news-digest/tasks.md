@@ -92,30 +92,30 @@
   - `already_notified=true` のグループの除外と件数の集計、`member_urls` の付与、`notified` に URL を含めないことをテスト
   - _Requirements: 4.5_
 
-- [ ] 8. Discord 通知
-- [ ] 8.1 メッセージ組み立て
+- [x] 8. Discord 通知
+- [x] 8.1 メッセージ組み立て
   - DigestItem から Webhook ペイロード（見出し content、Embed: タイトル・URL・要約・配信元・重要度★・公開日時・色）を生成する関数を実装
   - Embed 10 件 / 合計 6000 文字 / タイトル 256 文字の制限に従う分割をテスト
   - _Requirements: 8.3, 8.4_
-- [ ] 8.2 Webhook 送信とドライラン
+- [x] 8.2 Webhook 送信とドライラン
   - `DiscordWebhookNotifier` を実装（環境変数から URL 取得、未設定時スキップ・警告、429 の retry_after 待機、5xx 再試行、最終失敗時の error 記録、0 件時は投稿しない、全メッセージの投稿に成功したら True を返す）
   - `DryRunNotifier` を実装（標準出力へ整形表示）
   - respx で各ケースをテスト
   - _Requirements: 1.4, 8.1, 8.2, 8.5, 8.6, 8.7, 8.8_
 
-- [ ] 9. パイプラインと CLI
-- [ ] 9.1 パイプライン統合
+- [x] 9. パイプラインと CLI
+- [x] 9.1 パイプライン統合
   - `pipeline.run` を実装（設定・通知履歴の読み込み → 収集 → 重複排除（実行内・通知済み URL）→ score → 選定 → digest（通知済みの出来事を照合）→ 上限適用 → 通知 → 投稿成功分を履歴に記録・保存（ドライラン時は保存しない）→ サマリー出力）
   - `GEMINI_API_KEY` 未設定・設定エラー時に収集前に終了コード 2 で終了することをテスト
   - フィクスチャフィード + FakeLlmClient + DryRunNotifier による統合テストで、出力内容・件数集計・終了コードを検証
   - 通知履歴ありで 2 回続けて実行し、同じ URL・同じ出来事が 2 回目に通知されないこと、ドライランで履歴が更新されないことをテスト
   - _Requirements: 2.6, 3.7, 4.3, 4.4, 4.5, 4.7, 4.8, 9.2, 9.3, 9.4_
-- [ ] 9.2 CLI エントリーポイント
+- [x] 9.2 CLI エントリーポイント
   - `__main__.py` に `--dry-run` / `--config-dir` / `--window-hours` / `--log-level` を実装し、`.env` を読み込む
   - 引数の解釈と終了コードの受け渡しをテスト
   - _Requirements: 1.3, 1.4_
 
-- [ ] 10. GitHub Actions ワークフロー
+- [x] 10. GitHub Actions ワークフロー
   - `.github/workflows/news-digest.yml` を作成（cron `0 21 * * *` / `0 9 * * *`、`workflow_dispatch` の dry_run 入力、concurrency、timeout、uv セットアップ、Secrets の受け渡し）
   - 通知履歴を `actions/cache/restore`（`restore-keys` で直近の履歴）で復元し、実行後に `actions/cache/save`（実行ごとに別のキー、失敗時も保存、ドライラン時は保存しない）で保存
   - アクションのバージョンを最新安定版に固定
