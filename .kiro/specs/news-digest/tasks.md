@@ -115,7 +115,7 @@
   - 引数の解釈と終了コードの受け渡しをテスト
   - _Requirements: 1.3, 1.4_
 
-- [ ] 10. GitHub Actions ワークフロー
+- [x] 10. GitHub Actions ワークフロー
   - `.github/workflows/news-digest.yml` を作成（cron `0 21 * * *` / `0 9 * * *`、`workflow_dispatch` の dry_run 入力、concurrency、timeout、uv セットアップ、Secrets の受け渡し）
   - 通知履歴を `actions/cache/restore`（`restore-keys` で直近の履歴）で復元し、実行後に `actions/cache/save`（実行ごとに別のキー、失敗時も保存、ドライラン時は保存しない）で保存
   - アクションのバージョンを最新安定版に固定

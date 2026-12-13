@@ -86,10 +86,22 @@ gh secret set DISCORD_WEBHOOK_SOCIETY
 
 1. リポジトリの「Actions」タブ →「news-digest」ワークフローを選択
 2. 「Run workflow」→ **`dry_run` にチェック**して実行
-3. 実行ログに投稿予定の内容が出力され、ジョブが成功（緑）になることを確認
+3. 「Run news digest」ステップのログに投稿予定の内容（`===== [ドライラン] …` の行）が出力され、ジョブが成功（緑）になることを確認
+   - ドライランでも Gemini API は呼び出します（無料枠を消費します）。Discord への投稿と通知履歴の保存は行いません
+   - 収集ウィンドウ（直近 12 時間）に重要なニュースがない場合は、何も出力されないこともあります
 4. 問題なければ、`dry_run` のチェックを**外して**もう一度実行し、Discord の 4 チャンネルに投稿されることを確認
 
 以降は毎日 JST 6:00 / 18:00 に自動実行されます（GitHub 側の混雑により数分〜数十分遅れることがあります）。
+
+### 通知履歴（重複通知の防止）について
+同じ記事・同じ出来事が 1 日のうちに二重に届かないよう、直近 24 時間に通知した記事の履歴（`.briefbot/history.json`）を
+GitHub Actions のキャッシュで実行間に引き継ぎます。**人が行う設定はありません。**
+
+- 実行の最初に最新の履歴を復元し（「Restore notification history」）、最後に新しいキーで保存します（「Save notification history」）
+- 一部のジャンルの投稿が失敗した実行でも、投稿に成功した記事の履歴は保存します。ドライランでは保存しません
+- 履歴は「Actions」タブ左メニューの「Caches」に `briefbot-history-…` として表示されます。古いものは GitHub が自動で削除します
+- キャッシュが消えた場合（初回、7 日間実行されなかった場合など）は履歴なしで動作します。
+  その回だけ、直前の回と同じニュースが再通知されることがあります
 
 ### 失敗したとき
 - ジョブが失敗するとリポジトリ所有者に GitHub からメール通知が届きます
@@ -97,8 +109,10 @@ gh secret set DISCORD_WEBHOOK_SOCIETY
 
 | よくある原因 | 対処 |
 |---|---|
-| 終了コード 2（設定エラー） | `config/*.yaml` の記述ミス、または `GEMINI_API_KEY` 未登録 |
-| 特定ジャンルだけ投稿されない | 該当の Webhook Secret の登録漏れ・URL の誤り |
+| 終了コード 2（設定エラー） | `config/*.yaml` の記述ミス（ログにファイル名と項目が出ます）、または `GEMINI_API_KEY` 未登録 |
+| 特定ジャンルだけ投稿されない（警告のみ） | 該当の Webhook Secret の登録漏れ |
+| 特定ジャンルの投稿が失敗する（終了コード 1） | Webhook URL の誤り、または Webhook が削除されている |
+| すべてのフィードの取得に失敗（終了コード 1） | ネットワーク障害など。次回の実行で回復するか確認 |
 | Gemini の 429 エラーが続く | 無料枠の上限。`config/settings.yaml` の `batch_size` を増やす / `min_interval_seconds` を延ばす |
 
 ---
@@ -113,6 +127,8 @@ gh secret set DISCORD_WEBHOOK_SOCIETY
    uv run python -m briefbot --dry-run   # Discord に投稿せず内容を確認
    uv run python -m briefbot             # 実際に投稿
    ```
+   - ローカルでは通知履歴を `.briefbot/history.json` に保存します（コミットされません）。消すと履歴なしの状態に戻ります
+   - その他のオプション: `--config-dir DIR`（設定ディレクトリ）、`--window-hours N`（収集ウィンドウ）、`--log-level DEBUG`
 
 ---
 

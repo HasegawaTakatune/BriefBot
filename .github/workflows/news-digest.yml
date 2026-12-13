@@ -1,0 +1,70 @@
+name: news-digest
+
+on:
+  schedule:
+    - cron: "0 21 * * *" # JST 6:00
+    - cron: "0 9 * * *" # JST 18:00
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "ドライラン（Discord に投稿せず内容をログに出力し、通知履歴も更新しない）"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# 同時に 2 つ実行すると通知履歴の受け渡しが競合するため、前の実行の完了を待つ
+concurrency:
+  group: news-digest
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      # Python は .python-version（3.12）に従って uv が用意する
+      - name: Install dependencies
+        run: uv sync --frozen --no-dev
+
+      # 通知履歴（直近 24 時間）を前回の実行から復元する。
+      # キャッシュは上書きできないため実行ごとに別のキーで保存し、restore-keys で最新のものを復元する。
+      # 見つからない場合（初回・7 日間未使用で削除）は履歴なしで動作する
+      - name: Restore notification history
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .briefbot/history.json
+          key: briefbot-history-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: briefbot-history-
+
+      - name: Run news digest
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DISCORD_WEBHOOK_IT_SECURITY: ${{ secrets.DISCORD_WEBHOOK_IT_SECURITY }}
+          DISCORD_WEBHOOK_LANG_FRAMEWORK: ${{ secrets.DISCORD_WEBHOOK_LANG_FRAMEWORK }}
+          DISCORD_WEBHOOK_ECONOMY: ${{ secrets.DISCORD_WEBHOOK_ECONOMY }}
+          DISCORD_WEBHOOK_SOCIETY: ${{ secrets.DISCORD_WEBHOOK_SOCIETY }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            uv run --no-sync python -m briefbot --dry-run
+          else
+            uv run --no-sync python -m briefbot
+          fi
+
+      # 一部のジャンルが失敗（終了コード 1）しても、投稿済みの記事の履歴は保存する。
+      # ドライランでは保存しない
+      - name: Save notification history
+        if: ${{ always() && !inputs.dry_run && hashFiles('.briefbot/history.json') != '' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .briefbot/history.json
+          key: briefbot-history-${{ github.run_id }}-${{ github.run_attempt }}
