@@ -91,3 +91,7 @@ Kiro スタイルのスペック駆動開発を採用しています。詳細は
 .kiro/templates/  スペック文書テンプレート
 .claude/commands/ Claude Code 用スラッシュコマンド（/spec-init など）
 ```
+
+## ライセンス
+
+[MIT License](LICENSE)
