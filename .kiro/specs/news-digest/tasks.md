@@ -62,7 +62,7 @@
   - _Requirements: 5.2, 5.9, 5.11, 9.1_
 
 - [ ] 7. Gemini 分析
-- [ ] 7.1 第 1 段: 採点（score）
+- [x] 7.1 第 1 段: 採点（score）
   - `analyzer.score` を実装（バッチ分割、ID・タイトル・概要・フィード名・固定ジャンルによる入力、URL を渡さない、ジャンル定義・追跡対象・重要度基準・除外基準を含むプロンプト）
   - FakeLlmClient で、固定ジャンル優先・excluded 除外・sufficient=false 除外・存在しない ID 破棄・バッチ失敗時の除外と error 記録をテスト
   - _Requirements: 5.1, 5.3, 5.4, 5.5, 5.6, 5.10, 6.3, 6.4, 9.2_
