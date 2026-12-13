@@ -1,0 +1,23 @@
+# 通知ジャンル（Discord チャンネル）の定義。
+# webhook_env: Webhook URL を受け取る環境変数名（GitHub Secrets / .env で設定する）
+# selection:   settings.yaml の selection をジャンル別に上書きする（任意）
+genres:
+  - id: it-security
+    name: IT・ITエンジニア・脆弱性
+    description: IT 業界・エンジニアリング・クラウド・AI・セキュリティ・脆弱性情報
+    webhook_env: DISCORD_WEBHOOK_IT_SECURITY
+
+  - id: lang-framework
+    name: 言語・フレームワーク
+    description: プログラミング言語・フレームワーク・ランタイムのリリースや動向
+    webhook_env: DISCORD_WEBHOOK_LANG_FRAMEWORK
+
+  - id: economy
+    name: 経済
+    description: 経済・金融・市場・企業動向
+    webhook_env: DISCORD_WEBHOOK_ECONOMY
+
+  - id: society
+    name: 政治・国内・国際
+    description: 政治・国内の社会ニュース・国際情勢
+    webhook_env: DISCORD_WEBHOOK_SOCIETY

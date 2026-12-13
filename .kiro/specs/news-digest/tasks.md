@@ -3,7 +3,7 @@
 各タスクはテストを先に書き（Red）、実装して通し（Green）、整える（Refactor）順で進める。
 完了したら `[ ]` を `[x]` に更新する。
 
-- [ ] 1. プロジェクト基盤のセットアップ
+- [x] 1. プロジェクト基盤のセットアップ
   - `pyproject.toml` を作成（Python 3.12、src レイアウト、依存: feedparser / httpx / google-genai / pydantic / pyyaml / tenacity / python-dotenv、dev: pytest / pytest-asyncio / respx / ruff / mypy）
   - ruff・mypy・pytest の設定を `pyproject.toml` に記載し、`uv.lock` を生成
   - `src/briefbot/__init__.py`、空の `__main__.py`、`tests/` と `tests/fixtures/` を作成
@@ -11,33 +11,33 @@
   - `uv run pytest` / `ruff check` / `mypy src` が通ることを確認するスモークテストを追加
   - _Requirements: 1.3_
 
-- [ ] 2. ドメインモデルと実行レポート
-- [ ] 2.1 ドメインモデルの実装
+- [x] 2. ドメインモデルと実行レポート
+- [x] 2.1 ドメインモデルの実装
   - `models.py` に `GenreId`、`FeedSource`、`Article`、`ScoredArticle`、`DigestItem` を pydantic で定義
   - tz-aware な日時の強制、`importance` の 1〜5 制約をテスト
   - _Requirements: 3.2, 5.5_
-- [ ] 2.2 RunReport とログのマスク
+- [x] 2.2 RunReport とログのマスク
   - `report.py` に `RunReport`（warn / error / count / summary / exit_code）を実装
   - 終了コード（0 / 1 / 2）の判定をテスト
   - API キー・Webhook URL をマスクする logging フィルタを実装し、マスクされることをテスト
   - _Requirements: 9.3, 9.4, 9.5_
 
-- [ ] 3. 設定の読み込みと検証
-- [ ] 3.1 設定モデルとローダー
+- [x] 3. 設定の読み込みと検証
+- [x] 3.1 設定モデルとローダー
   - `config.py` に `Settings` / `GenreConfig` / `FeedConfig` / `TopicConfig` / `AppConfig` と `load_config(config_dir)` を実装
   - ジャンル別の `selection` 上書きのマージを実装
   - 不正パターン（必須項目欠落・未定義ジャンル ID・URL 形式・`owner/repo` 形式・名前重複）で `ConfigError` がファイル名と項目を含むことをテスト
   - _Requirements: 2.1, 2.2, 2.3, 2.6, 7.3_
-- [ ] 3.2 自動フィード展開
+- [x] 3.2 自動フィード展開
   - `expand_feeds(config)` を実装（topic.feeds → lang-framework、github → releases.atom、community_feeds 有効時のみ Zenn / Qiita、無効なフィード・追跡対象の除外、同一 URL の統合）
   - 各パターンをテスト
   - _Requirements: 2.4, 2.5, 2.8_
-- [ ] 3.3 初期設定ファイルの作成
+- [x] 3.3 初期設定ファイルの作成
   - `config/settings.yaml`・`genres.yaml`・`feeds.yaml`（調査済み候補すべて）・`topics.yaml`（Laravel / Python / TypeScript / Vue / Nuxt / PHP / Rust、Zenn・Qiita 名つき）を作成
   - リポジトリ同梱の `config/` が `load_config` で検証を通ることをテスト
   - _Requirements: 2.7, 2.8_
 
-- [ ] 4. URL 正規化と重複排除
+- [x] 4. URL 正規化と重複排除
   - `urlnorm.py` に `normalize_url` と `dedup_by_url` を実装
   - トラッキングパラメータ（utm_* / fbclid / gclid）・末尾スラッシュ・大文字小文字・フラグメント・クエリ順の差異をテスト
   - 重複時に固定ジャンルフィード由来の記事が残ることをテスト
@@ -102,5 +102,6 @@
   - `.github/workflows/news-digest.yml` を作成（cron `0 21 * * *` / `0 9 * * *`、`workflow_dispatch` の dry_run 入力、concurrency、timeout、uv セットアップ、Secrets の受け渡し）
   - アクションのバージョンを最新安定版に固定
   - `.github/workflows/ci.yml` を作成（push / PR 時に ruff・mypy・pytest を実行）
+    - ※ ci.yml はタスク 1〜4 の PR で前倒し作成済み
   - `README.md` にセットアップ手順（必要な Secrets、Webhook の作成方法、ローカル実行方法、追跡対象の変更方法）を追記
   - _Requirements: 1.1, 1.2, 2.5_

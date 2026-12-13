@@ -1,0 +1,56 @@
+# 追跡対象の言語・フレームワーク。ここを編集するだけで次回実行から反映される。
+# name:     表示名（必須）
+# keywords: 関連キーワード（Gemini が追跡対象の記事を判定する手がかり）
+# feeds:    公式フィード URL（任意・複数可）。ジャンルは lang-framework 固定
+# github:   GitHub リポジトリ（任意・owner/repo 形式）。Releases の Atom フィードを自動で追加する
+# zenn:     Zenn のトピック名（任意）  → https://zenn.dev/topics/<name>/feed
+# qiita:    Qiita のタグ名（任意）     → https://qiita.com/tags/<name>/feed
+#           Zenn / Qiita は settings.yaml の community_feeds.enabled が true の場合のみ収集する
+# enabled:  false で一時停止（省略時は true）
+topics:
+  - name: Laravel
+    keywords: [Laravel, Eloquent, Livewire, Artisan]
+    feeds: ["https://laravel-news.com/feed"]
+    github: laravel/framework
+    zenn: laravel
+    qiita: laravel
+
+  - name: Python
+    keywords: [Python, CPython, PyPI, PEP]
+    feeds: ["https://blog.python.org/feeds/posts/default"]
+    zenn: python
+    qiita: python
+
+  - name: TypeScript
+    keywords: [TypeScript, tsc, tsconfig]
+    feeds: ["https://devblogs.microsoft.com/typescript/feed/"]
+    github: microsoft/TypeScript
+    zenn: typescript
+    qiita: typescript
+
+  - name: Vue
+    keywords: [Vue, Vue.js, Pinia, Vue Router]
+    feeds: ["https://blog.vuejs.org/feed.rss"]
+    github: vuejs/core
+    zenn: vue
+    qiita: vue.js
+
+  - name: Nuxt
+    keywords: [Nuxt, Nuxt.js, Nitro]
+    feeds: ["https://nuxt.com/blog/rss.xml"]
+    github: nuxt/nuxt
+    zenn: nuxt
+    qiita: nuxt
+
+  - name: PHP
+    keywords: [PHP, Composer, PHP-FPM]
+    feeds: ["https://www.php.net/feed.atom"]
+    zenn: php
+    qiita: php
+
+  - name: Rust
+    keywords: [Rust, Cargo, rustc, crates.io]
+    feeds: ["https://blog.rust-lang.org/feed.xml"]
+    github: rust-lang/rust
+    zenn: rust
+    qiita: rust
