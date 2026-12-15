@@ -71,6 +71,8 @@ def _client(
     outcomes: list[str | BaseException | None],
     *,
     clock: FakeClock | None = None,
+    fallback_models: tuple[str, ...] = (),
+    retries_before_fallback: int = 1,
     temperature: float | None = None,
     min_interval_seconds: float = 6,
     max_retries: int = 4,
@@ -83,6 +85,8 @@ def _client(
     client = GeminiClient(
         api_key="test-key",
         model="gemini-test-flash",
+        fallback_models=fallback_models,
+        retries_before_fallback=retries_before_fallback,
         temperature=temperature,
         min_interval_seconds=min_interval_seconds,
         max_retries=max_retries,
@@ -142,6 +146,8 @@ class TestGeminiClientRequest:
     def test_from_settings(self) -> None:
         settings = GeminiSettings(
             model="gemini-x",
+            fallback_models=("gemini-y", "gemini-z"),
+            retries_before_fallback=0,
             min_interval_seconds=3,
             max_retries=2,
             request_timeout_seconds=60,
@@ -154,6 +160,8 @@ class TestGeminiClientRequest:
         )
 
         assert client.model == "gemini-x"
+        assert client.models == ("gemini-x", "gemini-y", "gemini-z")
+        assert client.retries_before_fallback == 0
         assert client.min_interval_seconds == 3
         assert client.max_retries == 2
         assert client.request_timeout_seconds == 60
@@ -166,6 +174,8 @@ class TestGeminiClientRequest:
         assert settings.batch_size == 100
         assert settings.max_retries == 2
         assert settings.retry_initial_wait_seconds == 15
+        assert settings.fallback_models == ()
+        assert settings.retries_before_fallback == 1
 
     def test_default_sdk_client_disables_builtin_retries(
         self, monkeypatch: pytest.MonkeyPatch
@@ -388,6 +398,131 @@ class TestGeminiClientInterval:
 
         # バックオフ 2 秒の後、最小間隔の残り 4 秒を待つ
         assert clock.sleeps == [2, 4]
+
+
+FALLBACK = "gemini-test-fallback"
+
+
+def _models(interactions: FakeInteractions) -> list[str]:
+    return [call["model"] for call in interactions.calls]
+
+
+class TestGeminiClientFallback:
+    def test_falls_back_after_retries_before_fallback(self) -> None:
+        client, interactions, _ = _client(
+            [_api_error(503), _api_error(503), VALID_JSON],
+            fallback_models=(FALLBACK,),
+            min_interval_seconds=0,
+        )
+
+        result = client.generate_json("p", Answer)
+
+        assert result.items[0].id == "a1"
+        assert _models(interactions) == ["gemini-test-flash", "gemini-test-flash", FALLBACK]
+        assert interactions.calls[2]["input"] == "p"
+
+    def test_later_calls_skip_failed_model(self) -> None:
+        client, interactions, _ = _client(
+            [_api_error(503), _api_error(503), VALID_JSON, VALID_JSON],
+            fallback_models=(FALLBACK,),
+            min_interval_seconds=0,
+        )
+
+        client.generate_json("p", Answer)
+        client.generate_json("p", Answer)
+
+        assert _models(interactions)[-1] == FALLBACK
+        assert len(interactions.calls) == 4
+
+    def test_daily_quota_switches_without_retry(self) -> None:
+        client, interactions, clock = _client(
+            [_api_error(429, DAILY_QUOTA_MESSAGE), VALID_JSON],
+            fallback_models=(FALLBACK,),
+            min_interval_seconds=0,
+        )
+
+        client.generate_json("p", Answer)
+
+        assert _models(interactions) == ["gemini-test-flash", FALLBACK]
+        assert clock.sleeps == []
+
+    def test_last_model_uses_max_retries_and_is_tried_again_next_call(self) -> None:
+        client, interactions, _ = _client(
+            [_api_error(503)] * 5 + [VALID_JSON],
+            fallback_models=(FALLBACK,),
+            max_retries=2,
+            min_interval_seconds=0,
+        )
+
+        with pytest.raises(LlmError) as exc_info:
+            client.generate_json("p", Answer)
+        client.generate_json("p", Answer)
+
+        assert _models(interactions) == ["gemini-test-flash"] * 2 + [FALLBACK] * 4
+        message = str(exc_info.value)
+        assert FALLBACK in message
+        assert "gemini-test-flash" in message  # 切り替え前に失敗したモデルも示す
+        assert "503" in message
+
+    def test_does_not_fall_back_on_client_error(self) -> None:
+        client, interactions, _ = _client([_api_error(400)], fallback_models=(FALLBACK,))
+
+        with pytest.raises(LlmError):
+            client.generate_json("p", Answer)
+
+        assert _models(interactions) == ["gemini-test-flash"]
+
+    def test_does_not_fall_back_on_schema_mismatch(self) -> None:
+        client, interactions, _ = _client(["not json"], fallback_models=(FALLBACK,))
+
+        with pytest.raises(LlmResponseError):
+            client.generate_json("p", Answer)
+
+        assert _models(interactions) == ["gemini-test-flash"]
+
+    def test_raises_quota_exhausted_when_all_models_hit_daily_quota(self) -> None:
+        client, interactions, _ = _client(
+            [_api_error(429, DAILY_QUOTA_MESSAGE)] * 2 + [VALID_JSON],
+            fallback_models=(FALLBACK,),
+            min_interval_seconds=0,
+        )
+
+        with pytest.raises(LlmQuotaExhausted):
+            client.generate_json("p", Answer)
+        with pytest.raises(LlmQuotaExhausted):
+            client.generate_json("p", Answer)
+
+        assert len(interactions.calls) == 2  # 2 回目は API に送らない
+
+    def test_raises_llm_error_when_all_models_failed_for_mixed_reasons(self) -> None:
+        client, interactions, _ = _client(
+            [_api_error(503), _api_error(503), _api_error(429, DAILY_QUOTA_MESSAGE)],
+            fallback_models=(FALLBACK,),
+            min_interval_seconds=0,
+        )
+
+        with pytest.raises(LlmError) as exc_info:
+            client.generate_json("p", Answer)
+
+        assert not isinstance(exc_info.value, LlmQuotaExhausted)
+        assert len(interactions.calls) == 3
+
+    def test_counts_successful_calls_by_model(self) -> None:
+        client, _, _ = _client(
+            [VALID_JSON, _api_error(429, DAILY_QUOTA_MESSAGE), VALID_JSON, VALID_JSON],
+            fallback_models=(FALLBACK,),
+            min_interval_seconds=0,
+        )
+
+        for _ in range(3):
+            client.generate_json("p", Answer)
+
+        assert client.calls_by_model == {"gemini-test-flash": 1, FALLBACK: 2}
+
+    def test_ignores_duplicate_models(self) -> None:
+        client, _, _ = _client([], fallback_models=("gemini-test-flash", FALLBACK, FALLBACK))
+
+        assert client.models == ("gemini-test-flash", FALLBACK)
 
 
 class TestFakeLlmClient:

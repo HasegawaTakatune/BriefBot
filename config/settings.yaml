@@ -8,6 +8,11 @@ fetch:
 
 gemini:
   model: gemini-4-hydrogen       # 使用モデル（2026-12 時点で無料枠で使える公式推奨モデル）
+  fallback_models:               # 主モデルが混雑（503）・障害・1 日の上限で使えないとき、上から順に試すモデル
+    - gemini-3.8-flash           # 1 段階ずつバージョンを下げる（いずれも無料枠・stable。2026-12 確認）
+    - gemini-3.6-flash
+    - gemini-3.5-flash-lite
+  retries_before_fallback: 1     # 次のモデルがあるとき、切り替える前にそのモデルで再試行する回数
   # temperature: 0.2             # 省略時は送らない（Gemini 3.6 以降のモデルでは非推奨・無視される）
   batch_size: 100                # 第 1 段（採点）で 1 回に送る記事数（無料枠の 1 日の回数制限対策で大きめ）
   min_interval_seconds: 6        # API 呼び出しの最小間隔（無料枠の RPM 対策）

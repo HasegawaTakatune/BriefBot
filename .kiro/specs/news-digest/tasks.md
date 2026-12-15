@@ -123,3 +123,10 @@
     - ※ ci.yml はタスク 1〜4 の PR で前倒し作成済み
   - `README.md` にセットアップ手順（必要な Secrets、Webhook の作成方法、ローカル実行方法、追跡対象の変更方法）を追記
   - _Requirements: 1.1, 1.2, 2.5, 4.3, 4.8_
+
+- [x] 11. Gemini モデルのフォールバック
+  - `GeminiSettings` に `fallback_models`（既定は空）と `retries_before_fallback`（既定 1）を追加し、`config/settings.yaml` に `gemini-3.8-flash` → `gemini-3.6-flash` → `gemini-3.5-flash-lite` を設定
+  - `GeminiClient` を `[model, *fallback_models]` の順に試すよう変更（5xx・タイムアウト・分単位の 429 は `retries_before_fallback` 回の再試行後に切り替え、1 日の上限は再試行せず切り替え、失敗したモデルは以降使わない、429 以外の 4xx・スキーマ不適合では切り替えない）
+  - `calls_by_model` を記録し、`pipeline` でサマリーへの出力とフォールバック時の警告を行う
+  - フォールバックの各ケース・全モデル失敗・成功回数の集計・サマリーと警告をテスト。`docs/SETUP.md` のトラブルシューティングを更新
+  - _Requirements: 5.11, 9.6, 9.7, 9.8, 9.9, 9.10, 9.11_

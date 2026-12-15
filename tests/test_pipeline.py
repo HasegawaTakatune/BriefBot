@@ -8,6 +8,7 @@ import json
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -17,10 +18,10 @@ from pydantic import BaseModel
 from briefbot.analyzer import DigestResponse, ScoreResponse
 from briefbot.config import GenreConfig
 from briefbot.history import NotificationHistory
-from briefbot.llm import FakeLlmClient, LlmError
+from briefbot.llm import FakeLlmClient, GeminiClient, LlmError
 from briefbot.models import DigestItem
 from briefbot.notifier import DryRunNotifier
-from briefbot.pipeline import RunOptions, run, run_async
+from briefbot.pipeline import RunOptions, report_model_usage, run, run_async
 from briefbot.report import EXIT_CONFIG_ERROR, EXIT_ERROR, EXIT_OK, RunReport
 from tests.conftest import BASE_GENRES, BASE_SETTINGS, ConfigWriter
 
@@ -560,3 +561,34 @@ async def test_run_async_can_be_awaited(config_dir: Path) -> None:
         )
 
     assert report.exit_code == EXIT_OK
+
+
+def _gemini_client(calls_by_model: dict[str, int]) -> GeminiClient:
+    client = GeminiClient(
+        api_key="k",
+        model="gemini-main",
+        fallback_models=("gemini-backup",),
+        client=SimpleNamespace(interactions=None),
+    )
+    client.calls_by_model.update(calls_by_model)
+    return client
+
+
+def test_report_model_usage_outputs_calls_without_warning_when_main_model_only() -> None:
+    report = RunReport()
+
+    report_model_usage(_gemini_client({"gemini-main": 3}), report)
+
+    assert "gemini_calls[gemini-main]=3" in report.summary()
+    assert report.warnings == []
+
+
+def test_report_model_usage_warns_when_fallback_model_was_used() -> None:
+    report = RunReport()
+
+    report_model_usage(_gemini_client({"gemini-main": 1, "gemini-backup": 2}), report)
+
+    assert "gemini_calls[gemini-backup]=2" in report.summary()
+    assert len(report.warnings) == 1
+    assert "gemini-backup" in report.warnings[0].message
+    assert report.exit_code == EXIT_OK  # 警告なので終了コードには影響しない

@@ -3,7 +3,7 @@
 import logging
 import time
 from collections import deque
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any, Final, Protocol
 
 import httpx
@@ -14,7 +14,12 @@ from google.genai import types as genai_types
 from pydantic import BaseModel, ValidationError
 
 from briefbot.config import GeminiSettings
-from briefbot.retry import DEFAULT_MAX_WAIT, call_with_retry, is_daily_quota_error
+from briefbot.retry import (
+    DEFAULT_MAX_WAIT,
+    call_with_retry,
+    is_daily_quota_error,
+    is_transient_error,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -117,6 +122,13 @@ class GeminiClient:
     - 最初の呼び出しから `time_budget_seconds` を過ぎたら、以降の呼び出し・再試行は行わず
       `LlmTimeBudgetExceeded` とする（ジョブ全体のタイムアウトを防ぐ）
     - `temperature` は指定した場合のみ `generation_config` で送る（Gemini 3.6 以降では非推奨）
+    - `fallback_models` を指定すると、`[model, *fallback_models]` の順に試す（R9.6〜R9.10）
+      - 一時的エラーが続いたら、次のモデルがあれば `retries_before_fallback` 回の再試行で切り替える
+      - 1 日あたりの利用上限による 429 は再試行せず、すぐ次のモデルへ切り替える
+      - 失敗と判定したモデルは、この実行の以降の呼び出しでも使わない
+      - 429 以外の 4xx・応答の不備は、モデルを変えても直らないため切り替えない
+      - 合計時間・呼び出し間隔はモデル間で共有する
+    - モデルごとの呼び出し成功回数を `calls_by_model` に記録する（R9.11）
     """
 
     def __init__(
@@ -124,6 +136,8 @@ class GeminiClient:
         *,
         api_key: str,
         model: str,
+        fallback_models: Sequence[str] = (),
+        retries_before_fallback: int = 1,
         temperature: float | None = None,
         min_interval_seconds: float = 6.0,
         max_retries: int = 2,
@@ -136,13 +150,20 @@ class GeminiClient:
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.model = model
+        self.models: tuple[str, ...] = tuple(dict.fromkeys([model, *fallback_models]))
+        """試す順のモデル一覧（主モデルが先頭。重複は除く）。"""
+        self.retries_before_fallback = retries_before_fallback
+        self.calls_by_model: dict[str, int] = {}
+        """モデルごとの呼び出し成功回数（完了した応答を受け取った回数）。"""
         self.temperature = temperature
         self.min_interval_seconds = min_interval_seconds
         self.max_retries = max_retries
         self.request_timeout_seconds = request_timeout_seconds
         self.time_budget_seconds = time_budget_seconds
         self._deadline: float | None = None
-        self._quota_message: str | None = None
+        self._failed_models: dict[str, str] = {}
+        """この実行で失敗と判定し、以降使わないモデルとその理由。"""
+        self._quota_models: set[str] = set()
         self._retry_initial_wait = retry_initial_wait
         self._retry_max_wait = retry_max_wait
         self._client: Any = client if client is not None else default_sdk_client(api_key)
@@ -157,6 +178,8 @@ class GeminiClient:
         return cls(
             api_key=api_key,
             model=settings.model,
+            fallback_models=settings.fallback_models,
+            retries_before_fallback=settings.retries_before_fallback,
             temperature=settings.temperature,
             min_interval_seconds=settings.min_interval_seconds,
             max_retries=settings.max_retries,
@@ -186,9 +209,20 @@ class GeminiClient:
             "使い切ったため、呼び出しを打ち切りました"
         )
 
+    def _all_models_failed(self) -> LlmError:
+        reasons = "; ".join(f"{model}: {reason}" for model, reason in self._failed_models.items())
+        if all(model in self._quota_models for model in self.models):
+            return LlmQuotaExhausted(
+                f"Gemini API（{', '.join(self.models)}）の 1 日あたりの利用上限に達したため、"
+                f"この実行では以降の呼び出しを行いません: {reasons}"
+            )
+        return LlmError(
+            f"Gemini API（{', '.join(self.models)}）のすべてのモデルで呼び出しに失敗したため、"
+            f"この実行では以降の呼び出しを行いません: {reasons}"
+        )
+
     def generate_json[M: BaseModel](self, prompt: str, schema: type[M]) -> M:
         request: dict[str, Any] = {
-            "model": self.model,
             "input": prompt,
             "response_format": {
                 "type": "text",
@@ -200,9 +234,51 @@ class GeminiClient:
         if self.temperature is not None:
             request["generation_config"] = {"temperature": self.temperature}
 
+        failures: list[str] = []
+        last_error: BaseException | None = None
+        for index, model in enumerate(self.models):
+            if model in self._failed_models:
+                continue
+            has_next = any(m not in self._failed_models for m in self.models[index + 1 :])
+            max_retries = self.max_retries
+            if has_next:
+                max_retries = min(max_retries, self.retries_before_fallback)
+            try:
+                response = self._create({**request, "model": model}, max_retries)
+            except _API_ERRORS as exc:
+                description = _describe_api_error(exc)
+                if is_daily_quota_error(exc):
+                    self._quota_models.add(model)
+                    self._failed_models[model] = f"1 日の利用上限に達しました（{description}）"
+                elif has_next and is_transient_error(exc):
+                    self._failed_models[model] = description
+                else:
+                    tried = f"（切り替え前に失敗: {'; '.join(failures)}）" if failures else ""
+                    raise LlmError(
+                        f"Gemini API（{model}）の呼び出しに失敗しました: {description}{tried}"
+                    ) from exc
+                failures.append(f"{model}: {self._failed_models[model]}")
+                last_error = exc
+                if has_next:
+                    logger.warning(
+                        "Gemini API（%s）が失敗したため、この実行では次のモデルに切り替えます: %s",
+                        model,
+                        self._failed_models[model],
+                    )
+                continue
+            self.calls_by_model[model] = self.calls_by_model.get(model, 0) + 1
+            status = getattr(response, "status", None)
+            if status != COMPLETED_STATUS:
+                raise LlmResponseError(
+                    f"Gemini API（{model}）の応答が完了していません（status={status}）"
+                )
+            return _validate(schema, response.output_text)
+        raise self._all_models_failed() from last_error
+
+    def _create(self, request: dict[str, Any], max_retries: int) -> Any:
+        """1 つのモデルへ送信し、一時的エラーなら `max_retries` 回まで再試行する。"""
+
         def attempt() -> Any:
-            if self._quota_message is not None:
-                raise LlmQuotaExhausted(self._quota_message)
             if self._time_left() <= 0:
                 raise self._budget_exceeded()
             self._wait_for_slot()
@@ -213,29 +289,14 @@ class GeminiClient:
             timeout = min(self.request_timeout_seconds, time_left)
             return self._client.interactions.create(**request, timeout=timeout)
 
-        try:
-            response = call_with_retry(
-                attempt,
-                max_retries=self.max_retries,
-                initial_wait=self._retry_initial_wait,
-                max_wait=self._retry_max_wait,
-                sleep=self._sleep,
-                time_left=self._time_left,
-            )
-        except _API_ERRORS as exc:
-            if is_daily_quota_error(exc):
-                self._quota_message = (
-                    f"Gemini API（{self.model}）の 1 日あたりの利用上限に達したため、"
-                    f"この実行では以降の呼び出しを行いません: {_describe_api_error(exc)}"
-                )
-                raise LlmQuotaExhausted(self._quota_message) from exc
-            raise LlmError(
-                f"Gemini API（{self.model}）の呼び出しに失敗しました: {_describe_api_error(exc)}"
-            ) from exc
-        status = getattr(response, "status", None)
-        if status != COMPLETED_STATUS:
-            raise LlmResponseError(f"Gemini API の応答が完了していません（status={status}）")
-        return _validate(schema, response.output_text)
+        return call_with_retry(
+            attempt,
+            max_retries=max_retries,
+            initial_wait=self._retry_initial_wait,
+            max_wait=self._retry_max_wait,
+            sleep=self._sleep,
+            time_left=self._time_left,
+        )
 
 
 FakeResponse = BaseModel | Mapping[str, Any] | BaseException | Callable[[str, type[BaseModel]], Any]

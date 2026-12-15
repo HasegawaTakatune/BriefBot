@@ -123,6 +123,12 @@ def test_bundled_gemini_settings() -> None:
     config = load_config(CONFIG_DIR)
 
     assert config.settings.gemini.model == "gemini-4-hydrogen"
+    assert config.settings.gemini.fallback_models == (
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash-lite",
+    )
+    assert config.settings.gemini.retries_before_fallback == 1
     assert config.settings.gemini.temperature is None
 
 

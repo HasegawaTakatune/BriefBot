@@ -48,6 +48,13 @@ class FetchSettings(_ConfigModel):
 
 class GeminiSettings(_ConfigModel):
     model: NonEmptyStr = "gemini-2.5-flash"
+    fallback_models: tuple[NonEmptyStr, ...] = ()
+    """主モデルが混雑・障害・1 日の上限で失敗したときに、この順に試すモデル（R9.6〜R9.8）。"""
+    retries_before_fallback: int = Field(default=1, ge=0)
+    """次に試すモデルがあるとき、切り替える前にそのモデルで再試行する回数。
+
+    最後のモデルでは `max_retries` 回まで再試行する。
+    """
     temperature: float | None = Field(default=None, ge=0, le=2)
     """指定した場合のみ API に送る。Gemini 3.6 以降のモデルでは非推奨（無視される）。"""
     batch_size: int = Field(default=100, ge=1)
