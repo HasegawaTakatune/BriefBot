@@ -9,9 +9,10 @@ fetch:
 gemini:
   model: gemini-4-hydrogen       # 使用モデル（2026-12 時点で無料枠で使える公式推奨モデル）
   # temperature: 0.2             # 省略時は送らない（Gemini 3.6 以降のモデルでは非推奨・無視される）
-  batch_size: 40                 # 第 1 段（採点）で 1 回に送る記事数
+  batch_size: 100                # 第 1 段（採点）で 1 回に送る記事数（無料枠の 1 日の回数制限対策で大きめ）
   min_interval_seconds: 6        # API 呼び出しの最小間隔（無料枠の RPM 対策）
-  max_retries: 4                 # 一時的エラー時の再試行回数
+  max_retries: 2                 # 一時的エラー時の再試行回数（1 日の上限による 429 は再試行しない）
+  retry_initial_wait_seconds: 15 # 再試行までの最初の待機時間（秒）。以降は 2 倍ずつ延ばす（上限 60 秒）
   request_timeout_seconds: 120   # API 呼び出し 1 回あたりのタイムアウト（秒）
   time_budget_seconds: 720       # 1 回の実行で Gemini 呼び出しに使える合計時間（秒）。超えたら打ち切る
 

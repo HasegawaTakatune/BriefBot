@@ -31,7 +31,7 @@ class AnalysisContext:
 
     genres: tuple[Genre, ...]
     topics: tuple[TopicConfig, ...]
-    batch_size: int = 40
+    batch_size: int = 100
     summary_max_chars: int = 200
     history_retention_hours: int = 24
 

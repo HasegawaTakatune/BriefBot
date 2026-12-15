@@ -16,6 +16,7 @@ from briefbot.llm import (
     GeminiClient,
     LlmClient,
     LlmError,
+    LlmQuotaExhausted,
     LlmResponseError,
     LlmTimeBudgetExceeded,
 )
@@ -32,6 +33,10 @@ class Answer(BaseModel):
 
 
 VALID_JSON = '{"items": [{"id": "a1", "label": "a", "score": 3}]}'
+DAILY_QUOTA_MESSAGE = (
+    "Rate limit exceeded for model gemini-x (limit: 20 requests per day on Free Tier). "
+    "Please retry in 7h30m41s"
+)
 
 
 class FakeInteractions:
@@ -71,6 +76,7 @@ def _client(
     max_retries: int = 4,
     request_timeout_seconds: float = 120,
     time_budget_seconds: float = 720,
+    retry_initial_wait: float = 2,
 ) -> tuple[GeminiClient, FakeInteractions, FakeClock]:
     interactions = FakeInteractions(outcomes)
     clock = clock or FakeClock()
@@ -82,6 +88,7 @@ def _client(
         max_retries=max_retries,
         request_timeout_seconds=request_timeout_seconds,
         time_budget_seconds=time_budget_seconds,
+        retry_initial_wait=retry_initial_wait,
         client=SimpleNamespace(interactions=interactions),
         clock=clock.monotonic,
         sleep=clock.sleep,
@@ -89,10 +96,10 @@ def _client(
     return client, interactions, clock
 
 
-def _api_error(code: int) -> interactions_errors.APIStatusError:
+def _api_error(code: int, message: str = "m") -> interactions_errors.APIStatusError:
     """Interactions API が送出する HTTP エラー（SDK の例外クラス）を作る。"""
     response = httpx.Response(code, request=httpx.Request("POST", "https://example.invalid"))
-    body = [{"error": {"code": code, "message": "m", "status": "S"}}]
+    body = [{"error": {"code": code, "message": message, "status": "S"}}]
     return interactions_errors.APIStatusError(f"Error code: {code}", response=response, body=body)
 
 
@@ -139,6 +146,7 @@ class TestGeminiClientRequest:
             max_retries=2,
             request_timeout_seconds=60,
             time_budget_seconds=300,
+            retry_initial_wait_seconds=20,
         )
 
         client = GeminiClient.from_settings(
@@ -150,6 +158,14 @@ class TestGeminiClientRequest:
         assert client.max_retries == 2
         assert client.request_timeout_seconds == 60
         assert client.time_budget_seconds == 300
+        assert client._retry_initial_wait == 20
+
+    def test_settings_defaults_favor_free_tier_quota(self) -> None:
+        settings = GeminiSettings()
+
+        assert settings.batch_size == 100
+        assert settings.max_retries == 2
+        assert settings.retry_initial_wait_seconds == 15
 
     def test_default_sdk_client_disables_builtin_retries(
         self, monkeypatch: pytest.MonkeyPatch
@@ -297,6 +313,38 @@ class TestGeminiClientRetry:
         # 2 秒待って再試行した後、次の 4 秒の待機は残り 3 秒を超えるため打ち切る
         assert len(interactions.calls) == 2
         assert "503" in str(exc_info.value)
+
+    def test_does_not_retry_daily_quota_error(self) -> None:
+        client, interactions, clock = _client([_api_error(429, DAILY_QUOTA_MESSAGE)])
+
+        with pytest.raises(LlmQuotaExhausted) as exc_info:
+            client.generate_json("p", Answer)
+
+        assert isinstance(exc_info.value, LlmError)
+        assert len(interactions.calls) == 1
+        assert clock.sleeps == []
+
+    def test_skips_later_calls_after_daily_quota_error(self) -> None:
+        client, interactions, _ = _client(
+            [_api_error(429, DAILY_QUOTA_MESSAGE), VALID_JSON], min_interval_seconds=0
+        )
+
+        with pytest.raises(LlmQuotaExhausted):
+            client.generate_json("p", Answer)
+        with pytest.raises(LlmQuotaExhausted):
+            client.generate_json("p", Answer)
+
+        assert len(interactions.calls) == 1  # 2 回目は API に送らない
+
+    def test_still_retries_per_minute_rate_limit(self) -> None:
+        client, interactions, _ = _client(
+            [_api_error(429, "Rate limit exceeded (limit: 10 requests per minute)"), VALID_JSON],
+            min_interval_seconds=0,
+        )
+
+        client.generate_json("p", Answer)
+
+        assert len(interactions.calls) == 2
 
     def test_error_message_does_not_contain_api_key(self) -> None:
         client, _, _ = _client([_api_error(403)], min_interval_seconds=0)

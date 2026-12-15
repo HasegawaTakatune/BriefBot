@@ -7,7 +7,12 @@ import pytest
 from google.genai import _interactions_errors as interactions_errors
 from google.genai import errors
 
-from briefbot.retry import call_with_retry, is_transient_error, retry_delay_seconds
+from briefbot.retry import (
+    call_with_retry,
+    is_daily_quota_error,
+    is_transient_error,
+    retry_delay_seconds,
+)
 
 
 def _api_error(code: int, details: list[dict[str, Any]] | None = None) -> errors.APIError:
@@ -26,6 +31,14 @@ class TestIsTransientError:
     @pytest.mark.parametrize("code", [400, 401, 403, 404])
     def test_permanent_api_errors(self, code: int) -> None:
         assert not is_transient_error(_api_error(code))
+
+    def test_daily_quota_api_error_is_not_transient(self) -> None:
+        exc = errors.ClientError(
+            429, {"error": {"code": 429, "message": "limit: 20 requests per day", "status": "S"}}
+        )
+
+        assert is_daily_quota_error(exc)
+        assert not is_transient_error(exc)
 
     @pytest.mark.parametrize(
         "exc",
@@ -193,10 +206,10 @@ class TestCallWithRetry:
 
 
 def _interactions_error(
-    code: int, details: list[dict[str, Any]] | None = None
+    code: int, details: list[dict[str, Any]] | None = None, *, message: str = "m"
 ) -> interactions_errors.APIStatusError:
     response = httpx.Response(code, request=httpx.Request("POST", "https://example.invalid"))
-    error: dict[str, Any] = {"code": code, "message": "m", "status": "S"}
+    error: dict[str, Any] = {"code": code, "message": message, "status": "S"}
     if details is not None:
         error["details"] = details
     return interactions_errors.APIStatusError(
@@ -212,6 +225,53 @@ class TestInteractionsApiErrors:
     @pytest.mark.parametrize("code", [400, 401, 403, 404])
     def test_permanent_status_errors(self, code: int) -> None:
         assert not is_transient_error(_interactions_error(code))
+
+    def test_daily_quota_429_is_not_transient(self) -> None:
+        exc = _interactions_error(
+            429,
+            message="Rate limit exceeded for model m (limit: 20 requests per day on Free Tier).",
+        )
+
+        assert is_daily_quota_error(exc)
+        assert not is_transient_error(exc)
+
+    def test_daily_quota_detected_from_quota_failure(self) -> None:
+        exc = _interactions_error(
+            429,
+            [
+                {
+                    "@type": "type.googleapis.com/google.rpc.QuotaFailure",
+                    "violations": [
+                        {"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}
+                    ],
+                }
+            ],
+        )
+
+        assert is_daily_quota_error(exc)
+        assert not is_transient_error(exc)
+
+    def test_per_minute_429_is_still_transient(self) -> None:
+        exc = _interactions_error(
+            429,
+            [
+                {
+                    "@type": "type.googleapis.com/google.rpc.QuotaFailure",
+                    "violations": [
+                        {"quotaId": "GenerateRequestsPerMinutePerProjectPerModel-FreeTier"}
+                    ],
+                }
+            ],
+            message="Rate limit exceeded (limit: 10 requests per minute).",
+        )
+
+        assert not is_daily_quota_error(exc)
+        assert is_transient_error(exc)
+
+    def test_per_day_message_on_other_status_is_not_daily_quota(self) -> None:
+        exc = _interactions_error(503, message="try again per day")
+
+        assert not is_daily_quota_error(exc)
 
     def test_connection_and_timeout_errors_are_transient(self) -> None:
         request = httpx.Request("POST", "https://example.invalid")

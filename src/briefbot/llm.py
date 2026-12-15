@@ -14,7 +14,7 @@ from google.genai import types as genai_types
 from pydantic import BaseModel, ValidationError
 
 from briefbot.config import GeminiSettings
-from briefbot.retry import DEFAULT_INITIAL_WAIT, DEFAULT_MAX_WAIT, call_with_retry
+from briefbot.retry import DEFAULT_MAX_WAIT, call_with_retry, is_daily_quota_error
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +29,10 @@ class LlmResponseError(LlmError):
 
 class LlmTimeBudgetExceeded(LlmError):
     """1 回の実行で LLM 呼び出しに使える合計時間を使い切った。"""
+
+
+class LlmQuotaExhausted(LlmError):
+    """1 日あたりの利用上限に達した（その日のうちは回復しない）。"""
 
 
 class LlmClient(Protocol):
@@ -107,6 +111,8 @@ class GeminiClient:
     - 呼び出しの間に `min_interval_seconds` 以上の間隔を空ける（RPM 制限対策、R5.2）。
       再試行も 1 回の呼び出しとして数える
     - 一時的エラー（429 / 5xx / タイムアウト）は指数バックオフで再試行する（R9.1）
+    - 1 日あたりの利用上限による 429 は再試行せず、以降の呼び出しも API に送らずに
+      `LlmQuotaExhausted` とする（回復しない呼び出しで時間を使わない）
     - 1 回の呼び出しは `request_timeout_seconds` で打ち切る（SDK の既定は無期限に応答を待つ）
     - 最初の呼び出しから `time_budget_seconds` を過ぎたら、以降の呼び出し・再試行は行わず
       `LlmTimeBudgetExceeded` とする（ジョブ全体のタイムアウトを防ぐ）
@@ -120,10 +126,10 @@ class GeminiClient:
         model: str,
         temperature: float | None = None,
         min_interval_seconds: float = 6.0,
-        max_retries: int = 4,
+        max_retries: int = 2,
         request_timeout_seconds: float = 120.0,
         time_budget_seconds: float = 720.0,
-        retry_initial_wait: float = DEFAULT_INITIAL_WAIT,
+        retry_initial_wait: float = 15.0,
         retry_max_wait: float = DEFAULT_MAX_WAIT,
         client: Any = None,
         clock: Callable[[], float] = time.monotonic,
@@ -136,6 +142,7 @@ class GeminiClient:
         self.request_timeout_seconds = request_timeout_seconds
         self.time_budget_seconds = time_budget_seconds
         self._deadline: float | None = None
+        self._quota_message: str | None = None
         self._retry_initial_wait = retry_initial_wait
         self._retry_max_wait = retry_max_wait
         self._client: Any = client if client is not None else default_sdk_client(api_key)
@@ -155,6 +162,7 @@ class GeminiClient:
             max_retries=settings.max_retries,
             request_timeout_seconds=settings.request_timeout_seconds,
             time_budget_seconds=settings.time_budget_seconds,
+            retry_initial_wait=settings.retry_initial_wait_seconds,
             **kwargs,
         )
 
@@ -193,6 +201,8 @@ class GeminiClient:
             request["generation_config"] = {"temperature": self.temperature}
 
         def attempt() -> Any:
+            if self._quota_message is not None:
+                raise LlmQuotaExhausted(self._quota_message)
             if self._time_left() <= 0:
                 raise self._budget_exceeded()
             self._wait_for_slot()
@@ -213,6 +223,12 @@ class GeminiClient:
                 time_left=self._time_left,
             )
         except _API_ERRORS as exc:
+            if is_daily_quota_error(exc):
+                self._quota_message = (
+                    f"Gemini API（{self.model}）の 1 日あたりの利用上限に達したため、"
+                    f"この実行では以降の呼び出しを行いません: {_describe_api_error(exc)}"
+                )
+                raise LlmQuotaExhausted(self._quota_message) from exc
             raise LlmError(
                 f"Gemini API（{self.model}）の呼び出しに失敗しました: {_describe_api_error(exc)}"
             ) from exc
