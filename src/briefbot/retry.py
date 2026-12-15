@@ -84,14 +84,27 @@ def call_with_retry[T](
     initial_wait: float = DEFAULT_INITIAL_WAIT,
     max_wait: float = DEFAULT_MAX_WAIT,
     sleep: Callable[[float], None] = time.sleep,
+    time_left: Callable[[], float] | None = None,
 ) -> T:
     """`fn` を呼び出し、再試行可能なエラーなら指数バックオフで最大 `max_retries` 回再試行する。
 
     - 待機時間は `initial_wait` × 2^(n-1) 秒（上限 `max_wait`）
     - サーバーが推奨待機時間を返した場合は、長いほうを採用する（上限 `max_wait`）
+    - `time_left`（残り時間を秒で返す関数）を渡した場合、待機後に時間が残らないなら再試行しない
     - 再試行し尽くした場合と、再試行できないエラーはそのまま送出する
     """
     backoff = wait_exponential(multiplier=initial_wait, max=max_wait)
+
+    max_attempts = stop_after_attempt(max_retries + 1)
+
+    def should_stop(state: RetryCallState) -> bool:
+        if max_attempts(state):
+            return True
+        # tenacity は待機時間（upcoming_sleep）を決めてから停止条件を評価する
+        if time_left is not None and time_left() <= state.upcoming_sleep:
+            logger.warning("制限時間内に再試行できないため、再試行を打ち切ります")
+            return True
+        return False
 
     def wait(state: RetryCallState) -> float:
         seconds = backoff(state)
@@ -113,7 +126,7 @@ def call_with_retry[T](
         )
 
     retrying = Retrying(
-        stop=stop_after_attempt(max_retries + 1),
+        stop=should_stop,
         wait=wait,
         retry=retry_if_exception(is_retryable),
         sleep=sleep,

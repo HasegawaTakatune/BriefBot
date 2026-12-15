@@ -179,6 +179,8 @@ class GeminiClient(LlmClient): ...   # google-genai の Interactions API
 - モデル名は `settings.yaml` から（R5.11）。`temperature` は任意で、指定時のみ `generation_config` で送る（Gemini 3.6 以降では非推奨・無視される）
 - テストではフェイク実装に差し替える
 - 一時的エラー（429 / 5xx / タイムアウト）は `retry.py` の指数バックオフ（最大 4 回）で再試行（R9.1）
+- 1 回の呼び出しは `request_timeout_seconds`（初期値 120 秒）で打ち切る（SDK の既定は応答を無期限に待つため）
+- 最初の呼び出しから `time_budget_seconds`（初期値 720 秒）を過ぎたら、以降の呼び出し・再試行は行わず失敗（`LlmTimeBudgetExceeded`）とし、ジョブのタイムアウト（20 分）を防ぐ。待機後に時間が残らない再試行も行わない
 - 呼び出し間に `min_interval_seconds`（初期値 6 秒）の待機を入れ、RPM 制限を超えないようにする（R5.2）
 
 ### `analyzer.py`
@@ -312,6 +314,8 @@ gemini:
   batch_size: 40
   min_interval_seconds: 6
   max_retries: 4
+  request_timeout_seconds: 120
+  time_budget_seconds: 720
 selection:                       # 全ジャンル共通の既定値
   threshold: 4
   max_items: 10
@@ -421,6 +425,7 @@ class DigestItem(BaseModel):
 | 全フィード失敗 | 中止 | 1 | R3.7 |
 | 公開日時・URL のない記事 | 黙って除外（件数はログ） | 0 | R3.4, R3.5 |
 | Gemini 一時エラー | 指数バックオフで最大 4 回再試行 | — | R9.1 |
+| Gemini 呼び出しの合計時間超過 | 以降の呼び出し・再試行を行わず、該当バッチ / ジャンルを失敗扱い | 1 | R9.2 |
 | Gemini 第 1 段バッチ失敗 / スキーマ不適合 | そのバッチ除外、残り継続 | 1 | R5.9, R9.2 |
 | Gemini 第 2 段ジャンル失敗 | そのジャンル通知なし、他は継続 | 1 | R9.2 |
 | 存在しない ID を含む応答 | 該当項目のみ破棄 | 0 | R6.3 |

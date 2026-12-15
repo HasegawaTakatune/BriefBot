@@ -53,6 +53,13 @@ class GeminiSettings(_ConfigModel):
     batch_size: int = Field(default=40, ge=1)
     min_interval_seconds: float = Field(default=6, ge=0)
     max_retries: int = Field(default=4, ge=0)
+    request_timeout_seconds: float = Field(default=120, gt=0)
+    """API 呼び出し 1 回あたりのタイムアウト（応答がないまま待ち続けないようにする）。"""
+    time_budget_seconds: float = Field(default=720, gt=0)
+    """1 回の実行で Gemini 呼び出し（再試行・待機を含む）に使える合計時間。
+
+    超えた場合は以降の呼び出し・再試行を行わず失敗として扱い、ジョブのタイムアウトを防ぐ。
+    """
 
 
 class SelectionRule(_ConfigModel):
