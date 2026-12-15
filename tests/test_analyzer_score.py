@@ -6,7 +6,7 @@ from typing import Any
 
 from briefbot.analyzer import AnalysisContext, ScoreResponse, score
 from briefbot.config import AppConfig, Settings
-from briefbot.llm import FakeLlmClient, LlmError
+from briefbot.llm import FakeLlmClient, LlmError, LlmQuotaExhausted, LlmTimeBudgetExceeded
 from briefbot.report import RunReport
 from tests.analysis_helpers import GENRES, TOPICS, article, context, score_result
 
@@ -44,10 +44,38 @@ class TestScoreRequest:
 
         score(articles, context(batch_size=40), llm, RunReport())
 
+        # バッチ数は ceil(85 / 40) = 3 のまま、件数は均等に分ける
         assert len(llm.prompts) == 3
         sizes = [len(_articles_in_prompt(p)) for p in llm.prompts]
-        assert sizes == [40, 40, 5]
+        assert sizes == [29, 28, 28]
         assert llm.schemas == [ScoreResponse] * 3
+
+    def test_spreads_each_feed_across_batches(self) -> None:
+        # 収集順はフィード順（= ジャンル順）。そのまま区切ると 1 バッチ目が JVN だけになる
+        articles = [article(f"j{i}", genre="it-security", feed_name="JVN") for i in range(4)]
+        articles += [article(f"n{i}", genre="economy", feed_name="NHK 経済") for i in range(4)]
+        llm = FakeLlmClient([_respond(), _respond()])
+
+        score(articles, context(batch_size=4), llm, RunReport())
+
+        feeds = [sorted({a["feed"] for a in _articles_in_prompt(p)}) for p in llm.prompts]
+        assert feeds == [["JVN", "NHK 経済"], ["JVN", "NHK 経済"]]
+
+    def test_failed_batch_does_not_wipe_out_a_genre(self) -> None:
+        articles = [article(f"j{i}", genre="it-security", feed_name="JVN") for i in range(2)]
+        articles += [article(f"n{i}", genre="economy", feed_name="NHK 経済") for i in range(2)]
+        llm = FakeLlmClient(
+            [
+                LlmError("HTTP 503"),
+                _respond(score_result("j1", "it-security"), score_result("n1", "economy")),
+            ]
+        )
+
+        ctx = context(batch_size=2, rescore_failed_batches=False)
+
+        result = score(articles, ctx, llm, RunReport())
+
+        assert sorted(s.genre for s in result) == ["economy", "it-security"]
 
     def test_no_call_when_no_articles(self) -> None:
         llm = FakeLlmClient([])
@@ -205,7 +233,7 @@ class TestScoreFailure:
         report = RunReport()
         articles = [article("a1"), article("a2"), article("a3")]
 
-        result = score(articles, context(batch_size=1), llm, report)
+        result = score(articles, context(batch_size=1, rescore_failed_batches=False), llm, report)
 
         assert [s.article.id for s in result] == ["a1", "a3"]
         assert len(report.errors) == 1
@@ -219,11 +247,174 @@ class TestScoreFailure:
         )
         report = RunReport()
 
-        result = score([article("a1"), article("a2")], context(), llm, report)
+        ctx = context(rescore_failed_batches=False)
+
+        result = score([article("a1"), article("a2")], ctx, llm, report)
 
         assert result == []
         assert len(report.errors) == 1
         assert report.exit_code == 1
+
+
+class TestIncompleteGenres:
+    """最終的に失敗したバッチの記事が入りえたジャンルの記録（R8.9）。"""
+
+    def test_fixed_genre_batch_marks_only_its_genres(self) -> None:
+        articles = [
+            article("a1", genre="it-security", feed_name="JVN"),
+            article("a2", genre="economy", feed_name="NHK 経済"),
+        ]
+        llm = FakeLlmClient([LlmError("HTTP 503")])
+        report = RunReport()
+
+        score(articles, context(rescore_failed_batches=False), llm, report)
+
+        assert report.incomplete_genres == {"it-security", "economy"}
+
+    def test_batch_with_auto_feed_marks_all_genres(self) -> None:
+        articles = [article("a1", genre="it-security", feed_name="JVN"), article("a2")]
+        llm = FakeLlmClient([LlmError("HTTP 503")])
+        report = RunReport()
+
+        score(articles, context(rescore_failed_batches=False), llm, report)
+
+        assert report.incomplete_genres == {g.id for g in GENRES}
+
+    def test_recovered_batch_marks_nothing(self) -> None:
+        llm = FakeLlmClient([LlmError("HTTP 503"), _respond(score_result("a1"))])
+        report = RunReport()
+
+        score([article("a1")], context(), llm, report, sleep=lambda _: None)
+
+        assert report.incomplete_genres == set()
+
+
+class TestRescore:
+    """失敗した採点バッチの再送（R9.12）。"""
+
+    def test_failed_batch_is_rescored_after_other_batches(self) -> None:
+        waits: list[float] = []
+        llm = FakeLlmClient(
+            [
+                LlmError("HTTP 503"),
+                _respond(score_result("a2")),
+                _respond(score_result("a1")),
+            ]
+        )
+        report = RunReport()
+        ctx = context(batch_size=1, rescore_wait_seconds=30)
+
+        result = score([article("a1"), article("a2")], ctx, llm, report, sleep=waits.append)
+
+        assert [s.article.id for s in result] == ["a1", "a2"]
+        # 1 バッチ目 → 2 バッチ目 → 待機 → 1 バッチ目の再送
+        assert [_articles_in_prompt(p)[0]["id"] for p in llm.prompts] == ["a1", "a2", "a1"]
+        assert waits == [30]
+        assert report.errors == []
+        assert report.exit_code == 0
+        assert report.counts["score_batches_recovered"] == 1
+        assert len(report.warnings) == 2  # 失敗して再送待ち・再送で成功
+
+    def test_waits_once_for_several_failed_batches(self) -> None:
+        waits: list[float] = []
+        llm = FakeLlmClient(
+            [
+                LlmError("HTTP 503"),
+                LlmError("HTTP 503"),
+                _respond(score_result("a1")),
+                _respond(score_result("a2")),
+            ]
+        )
+        ctx = context(batch_size=1, rescore_wait_seconds=10)
+
+        result = score([article("a1"), article("a2")], ctx, llm, RunReport(), sleep=waits.append)
+
+        assert [s.article.id for s in result] == ["a1", "a2"]
+        assert waits == [10]
+
+    def test_batch_failing_again_is_dropped_with_error(self) -> None:
+        llm = FakeLlmClient(
+            [LlmError("HTTP 503"), _respond(score_result("a2")), LlmError("HTTP 503")]
+        )
+        report = RunReport()
+
+        result = score(
+            [article("a1"), article("a2")],
+            context(batch_size=1),
+            llm,
+            report,
+            sleep=lambda _: None,
+        )
+
+        assert [s.article.id for s in result] == ["a2"]
+        assert len(report.errors) == 1
+        assert "1/2" in report.errors[0].message
+        assert "再送でも" in report.errors[0].message
+        assert report.exit_code == 1
+        assert "score_batches_recovered" not in report.counts
+
+    def test_schema_mismatch_is_rescored(self) -> None:
+        llm = FakeLlmClient(
+            [{"results": [{"id": "a1", "genre": "sports"}]}, _respond(score_result("a1"))]
+        )
+        report = RunReport()
+
+        result = score([article("a1")], context(), llm, report, sleep=lambda _: None)
+
+        assert [s.article.id for s in result] == ["a1"]
+        assert report.exit_code == 0
+
+    def test_quota_and_time_budget_failures_are_not_rescored(self) -> None:
+        waits: list[float] = []
+        llm = FakeLlmClient([LlmQuotaExhausted("1 日の上限"), LlmTimeBudgetExceeded("時間切れ")])
+        report = RunReport()
+
+        result = score(
+            [article("a1"), article("a2")],
+            context(batch_size=1),
+            llm,
+            report,
+            sleep=waits.append,
+        )
+
+        assert result == []
+        assert len(llm.prompts) == 2
+        assert waits == []
+        assert len(report.errors) == 2
+
+    def test_rescore_can_be_disabled(self) -> None:
+        waits: list[float] = []
+        llm = FakeLlmClient([LlmError("HTTP 503")])
+        report = RunReport()
+        ctx = context(rescore_failed_batches=False)
+
+        result = score([article("a1")], ctx, llm, report, sleep=waits.append)
+
+        assert result == []
+        assert len(llm.prompts) == 1
+        assert waits == []
+        assert len(report.errors) == 1
+
+    def test_no_wait_when_wait_is_zero(self) -> None:
+        waits: list[float] = []
+        llm = FakeLlmClient([LlmError("HTTP 503"), _respond(score_result("a1"))])
+        ctx = context(rescore_wait_seconds=0)
+
+        result = score([article("a1")], ctx, llm, RunReport(), sleep=waits.append)
+
+        assert [s.article.id for s in result] == ["a1"]
+        assert waits == []
+
+    def test_context_from_config_reads_rescore_settings(self) -> None:
+        settings = Settings.model_validate(
+            {"gemini": {"rescore_failed_batches": False, "rescore_wait_seconds": 5}}
+        )
+        config = AppConfig(settings=settings, genres=list(GENRES), feeds=[], topics=list(TOPICS))
+
+        ctx = AnalysisContext.from_config(config)
+
+        assert ctx.rescore_failed_batches is False
+        assert ctx.rescore_wait_seconds == 5
 
 
 def test_article_text_cannot_close_articles_block() -> None:

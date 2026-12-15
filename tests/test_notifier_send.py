@@ -110,6 +110,19 @@ class TestDiscordWebhookNotifier:
         assert report.warnings == []
 
     @respx.mock
+    async def test_incomplete_heading_has_note(self) -> None:
+        route = respx.post(WEBHOOK_URL).respond(204)
+
+        ok = await _notifier(RunReport(), SleepRecorder()).send(GENRE, [], RUN_AT, incomplete=True)
+
+        assert ok is True
+        body = json.loads(route.calls[0].request.content)
+        assert body["content"] == (
+            "📰 2026-12-13 06:00 のニュース（0 件）"
+            " ⚠️ Gemini の障害で一部の記事を処理できませんでした"
+        )
+
+    @respx.mock
     async def test_missing_webhook_url_skips_with_warning(self) -> None:
         route = respx.post(WEBHOOK_URL).respond(204)
         report = RunReport()
@@ -265,6 +278,14 @@ class TestDryRunNotifier:
 
         assert ok is True
         assert "📰 2026-12-13 06:00 のニュース（0 件）" in out.getvalue()
+        assert "⚠️" not in out.getvalue()
+
+    async def test_incomplete_heading_has_note(self) -> None:
+        out = io.StringIO()
+
+        await DryRunNotifier(out).send(GENRE, [_item(1)], RUN_AT, incomplete=True)
+
+        assert "（1 件） ⚠️ Gemini の障害で一部の記事を処理できませんでした" in out.getvalue()
 
     async def test_does_not_need_webhook_url(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(WEBHOOK_ENV, raising=False)

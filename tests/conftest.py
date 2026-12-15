@@ -19,6 +19,7 @@ BASE_SETTINGS: dict[str, Any] = {
         "batch_size": 40,
         "min_interval_seconds": 6,
         "max_retries": 4,
+        "rescore_wait_seconds": 0,  # 失敗したバッチの再送前にテストで待たない
     },
     "selection": {"threshold": 4, "max_items": 10},
     "summary_max_chars": 200,

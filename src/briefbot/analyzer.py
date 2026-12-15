@@ -2,7 +2,8 @@
 
 import json
 import logging
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Any, Final, Literal
 
@@ -10,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from briefbot.config import AppConfig, GenreConfig, TopicConfig
 from briefbot.history import NotifiedDigest
-from briefbot.llm import LlmClient, LlmError
+from briefbot.llm import LlmClient, LlmError, LlmQuotaExhausted, LlmTimeBudgetExceeded
 from briefbot.models import Article, DigestItem, GenreId, ScoredArticle
 from briefbot.report import RunReport
 
@@ -34,6 +35,8 @@ class AnalysisContext:
     batch_size: int = 100
     summary_max_chars: int = 200
     history_retention_hours: int = 24
+    rescore_failed_batches: bool = True
+    rescore_wait_seconds: float = 30.0
 
     @classmethod
     def from_config(cls, config: AppConfig) -> "AnalysisContext":
@@ -43,6 +46,8 @@ class AnalysisContext:
             batch_size=config.settings.gemini.batch_size,
             summary_max_chars=config.settings.summary_max_chars,
             history_retention_hours=config.settings.history.retention_hours,
+            rescore_failed_batches=config.settings.gemini.rescore_failed_batches,
+            rescore_wait_seconds=config.settings.gemini.rescore_wait_seconds,
         )
 
     @property
@@ -157,8 +162,23 @@ def build_score_prompt(articles: Sequence[Article], ctx: AnalysisContext) -> str
     )
 
 
-def _batches[T](items: Sequence[T], size: int) -> list[Sequence[T]]:
-    return [items[i : i + size] for i in range(0, len(items), size)]
+def _score_batches(articles: Sequence[Article], size: int) -> list[list[Article]]:
+    """採点用に、各フィードの記事がすべてのバッチへ均等に入るよう分ける。
+
+    収集順（フィード順 = ジャンル順）のまま区切ると、1 バッチの失敗で特定ジャンルの記事が
+    まとめて失われる。フィードごとにまとめた記事を、バッチへ 1 件ずつ順に配る。
+    バッチ数は `ceil(件数 / size)` のまま（呼び出し回数は増えない）で、各バッチは `size` 件以下。
+    """
+    if not articles:
+        return []
+    count = -(-len(articles) // size)
+    by_feed: dict[tuple[str, str], list[Article]] = {}
+    for article in articles:
+        by_feed.setdefault((article.source.name, str(article.source.url)), []).append(article)
+    batches: list[list[Article]] = [[] for _ in range(count)]
+    for index, article in enumerate(a for group in by_feed.values() for a in group):
+        batches[index % count].append(article)
+    return batches
 
 
 def _apply_scores(
@@ -190,29 +210,100 @@ def _apply_scores(
     return scored
 
 
+def _drop_failed_batch(
+    index: int,
+    total: int,
+    batch: Sequence[Article],
+    exc: LlmError,
+    ctx: AnalysisContext,
+    report: RunReport,
+    *,
+    rescored: bool = False,
+) -> None:
+    """最終的に失敗したバッチの記事を除外し、エラーを記録する（R9.2）。
+
+    バッチの記事が入りえたジャンルを、処理できなかった記事があるジャンルとして記録する（R8.9）。
+    固定ジャンルフィードの記事はそのジャンル、総合フィードの記事はどのジャンルにもなりうる。
+    """
+    when = "再送でも" if rescored else ""
+    report.error(
+        SCORE_STAGE,
+        f"バッチ {index}/{total}（{len(batch)} 件）の採点に{when}失敗したため、"
+        f"このバッチの記事を除外しました: {exc}",
+    )
+    for genre in _affected_genres(batch, ctx):
+        report.mark_incomplete(genre)
+
+
+def _affected_genres(batch: Sequence[Article], ctx: AnalysisContext) -> list[GenreId]:
+    if any(a.source.genre == "auto" for a in batch):
+        return [g.id for g in ctx.genres]
+    fixed = {a.source.genre for a in batch}
+    return [g.id for g in ctx.genres if g.id in fixed]
+
+
+def _can_rescore(exc: LlmError) -> bool:
+    """再送する価値のある失敗か（1 日の上限・合計時間超過は再送しても API に届かない）。"""
+    return not isinstance(exc, LlmQuotaExhausted | LlmTimeBudgetExceeded)
+
+
 def score(
-    articles: list[Article], ctx: AnalysisContext, llm: LlmClient, report: RunReport
+    articles: list[Article],
+    ctx: AnalysisContext,
+    llm: LlmClient,
+    report: RunReport,
+    *,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> list[ScoredArticle]:
     """記事をバッチ単位で Gemini に送り、ジャンル・重要度・根拠の十分性を判定する。
 
     - `excluded` と `sufficient=false` の記事は除外する（R5.10, R6.4）
     - 固定ジャンルフィードの記事は設定ジャンルを採用する（R5.4）
     - 入力に存在しない ID の結果は破棄する（R6.3）
-    - 失敗したバッチ（呼び出し失敗・スキーマ不適合）は全件除外してエラーを記録する（R5.9, R9.2）
+    - 各フィードの記事を全バッチに均等に配り、1 バッチの失敗で特定ジャンルが全滅しないようにする
+    - 失敗したバッチは警告して、全バッチの後に `rescore_wait_seconds` 待ってから 1 回だけ再送する。
+      再送に成功したら結果を採用する（R9.12）。1 日の上限・合計時間超過による失敗は再送しない
+    - 最終的に失敗したバッチ（呼び出し失敗・スキーマ不適合）は全件除外してエラーを記録する
+      （R5.9, R9.2）
+    - 結果は入力の順に並べて返す
     """
-    batches = _batches(articles, ctx.batch_size)
+    batches = _score_batches(articles, ctx.batch_size)
+    total = len(batches)
     scored: list[ScoredArticle] = []
+    pending: list[tuple[int, list[Article]]] = []
     for index, batch in enumerate(batches, start=1):
         try:
             response = llm.generate_json(build_score_prompt(batch, ctx), ScoreResponse)
         except LlmError as exc:
-            report.error(
-                SCORE_STAGE,
-                f"バッチ {index}/{len(batches)}（{len(batch)} 件）の採点に失敗したため、"
-                f"このバッチの記事を除外しました: {exc}",
-            )
+            if ctx.rescore_failed_batches and _can_rescore(exc):
+                report.warn(
+                    SCORE_STAGE,
+                    f"バッチ {index}/{total}（{len(batch)} 件）の採点に失敗したため、"
+                    f"残りのバッチの後に再送します: {exc}",
+                )
+                pending.append((index, batch))
+            else:
+                _drop_failed_batch(index, total, batch, exc, ctx, report)
             continue
         scored.extend(_apply_scores(batch, response, ctx, report))
+
+    if pending and ctx.rescore_wait_seconds > 0:
+        logger.info(
+            "失敗した %d バッチを %g 秒後に再送します", len(pending), ctx.rescore_wait_seconds
+        )
+        sleep(ctx.rescore_wait_seconds)
+    for index, batch in pending:
+        try:
+            response = llm.generate_json(build_score_prompt(batch, ctx), ScoreResponse)
+        except LlmError as exc:
+            _drop_failed_batch(index, total, batch, exc, ctx, report, rescored=True)
+            continue
+        report.warn(SCORE_STAGE, f"バッチ {index}/{total}（{len(batch)} 件）は再送で採点できました")
+        report.count("score_batches_recovered", 1)
+        scored.extend(_apply_scores(batch, response, ctx, report))
+
+    order = {a.id: i for i, a in enumerate(articles)}
+    scored.sort(key=lambda s: order[s.article.id])
     report.count("score_passed", len(scored))
     logger.info("採点: %d 件中 %d 件が通過", len(articles), len(scored))
     return scored
@@ -384,7 +475,8 @@ def digest(
     - 1 つの記事が複数グループに現れた場合は最初のグループだけに所属させる
     - 要約が空のグループは破棄し、最大文字数を超える要約は切り詰める（R5.8）
     - URL・配信元・公開日時・重要度は代表記事の元データから付与する（R6.2, R6.5）
-    - 失敗した場合はこのジャンルを通知せず（空リスト）、エラーを記録する（R9.2）
+    - 失敗した場合はこのジャンルを通知せず（空リスト）、エラーを記録する（R9.2）。
+      見出しに注記を付けるため、処理できなかったジャンルとして記録する（R8.9）
     """
     if not candidates:
         return []
@@ -397,6 +489,7 @@ def digest(
             DIGEST_STAGE,
             f"ジャンル {genre.id} の要約に失敗したため、このジャンルは通知しません: {exc}",
         )
+        report.mark_incomplete(genre.id)
         return []
     items = _build_digests(genre, candidates, response, ctx, report)
     logger.info("要約: [%s] 候補 %d 件から %d 件", genre.id, len(candidates), len(items))

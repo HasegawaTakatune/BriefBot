@@ -34,6 +34,15 @@ EMBED_FOOTER_LIMIT: Final = 256
 ELLIPSIS: Final = "…"
 IMPORTANCE_FIELD_NAME: Final = "重要度"
 HEADING_TEMPLATE: Final = "📰 {run_at:%Y-%m-%d %H:%M} のニュース（{count} 件）"
+INCOMPLETE_NOTE: Final = " ⚠️ Gemini の障害で一部の記事を処理できませんでした"
+"""Gemini 分析の失敗で記事を処理できなかったジャンルの見出しに付ける注記（R8.9）。"""
+
+
+def build_heading(run_at: datetime, count: int, *, incomplete: bool = False) -> str:
+    """見出し。処理できなかった記事があれば注記を付け、通知対象がない 0 件と区別する。"""
+    heading = HEADING_TEMPLATE.format(run_at=run_at, count=count)
+    return heading + INCOMPLETE_NOTE if incomplete else heading
+
 
 IMPORTANCE_COLORS: Final[dict[int, int]] = {
     5: 0xE74C3C,  # 赤
@@ -87,18 +96,21 @@ def embed_size(embed: dict[str, Any]) -> int:
     return size
 
 
-def build_messages(items: list[DigestItem], run_at: datetime) -> list[dict[str, Any]]:
+def build_messages(
+    items: list[DigestItem], run_at: datetime, *, incomplete: bool = False
+) -> list[dict[str, Any]]:
     """通知項目を Webhook のペイロード（メッセージ）の列にする。
 
     - 1 メッセージあたり Embed 10 件・合計 6000 文字以内に分割する（R8.4）
     - 見出し（`content`）は最初のメッセージにだけ付ける。日時は `run_at` のタイムゾーンで表示する
     - 本文中の `@everyone` などでメンションが飛ばないよう、メンションを無効にする
     - 項目が 0 件なら、見出し（0 件）だけのメッセージを 1 つ返す（停止と区別するため。R8.8）
+    - `incomplete` なら見出しに注記を付ける（R8.9）
     """
     if not items:
         return [
             {
-                "content": HEADING_TEMPLATE.format(run_at=run_at, count=0),
+                "content": build_heading(run_at, 0, incomplete=incomplete),
                 "embeds": [],
                 "allowed_mentions": {"parse": []},
             }
@@ -122,7 +134,7 @@ def build_messages(items: list[DigestItem], run_at: datetime) -> list[dict[str, 
     for index, embeds in enumerate(chunks):
         message: dict[str, Any] = {"embeds": embeds, "allowed_mentions": {"parse": []}}
         if index == 0:
-            message["content"] = HEADING_TEMPLATE.format(run_at=run_at, count=len(items))
+            message["content"] = build_heading(run_at, len(items), incomplete=incomplete)
         messages.append(message)
     return messages
 
@@ -133,10 +145,13 @@ def build_messages(items: list[DigestItem], run_at: datetime) -> list[dict[str, 
 class Notifier(Protocol):
     """ジャンルの通知項目を投稿する。"""
 
-    async def send(self, genre: Genre, items: list[DigestItem], run_at: datetime) -> bool:
+    async def send(
+        self, genre: Genre, items: list[DigestItem], run_at: datetime, *, incomplete: bool = False
+    ) -> bool:
         """全メッセージの投稿に成功したら True（通知履歴への記録に使う。R4.7）。
 
         項目が 0 件でも見出し（0 件）だけを投稿する（R8.8）。
+        `incomplete` なら見出しに注記を付ける（R8.9）。
         """
         ...
 
@@ -199,8 +214,10 @@ class DiscordWebhookNotifier:
         self._max_wait = max_wait
         self._sleep = sleep
 
-    async def send(self, genre: Genre, items: list[DigestItem], run_at: datetime) -> bool:
-        messages = build_messages(items, run_at)
+    async def send(
+        self, genre: Genre, items: list[DigestItem], run_at: datetime, *, incomplete: bool = False
+    ) -> bool:
+        messages = build_messages(items, run_at, incomplete=incomplete)
         url = (self._env.get(genre.webhook_env) or "").strip()
         if not url:
             self._report.warn(
@@ -269,8 +286,10 @@ class DryRunNotifier:
     def __init__(self, out: TextIO | None = None) -> None:
         self._out = out
 
-    async def send(self, genre: Genre, items: list[DigestItem], run_at: datetime) -> bool:
-        messages = build_messages(items, run_at)
+    async def send(
+        self, genre: Genre, items: list[DigestItem], run_at: datetime, *, incomplete: bool = False
+    ) -> bool:
+        messages = build_messages(items, run_at, incomplete=incomplete)
         out = self._out if self._out is not None else sys.stdout
         lines = [f"===== [ドライラン] {genre.name}（{genre.id}）====="]
         for index, message in enumerate(messages, start=1):

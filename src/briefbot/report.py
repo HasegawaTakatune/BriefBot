@@ -47,6 +47,12 @@ class RunReport:
     counts: dict[str, int] = field(default_factory=dict)
     genre_counts: dict[str, dict[GenreId, int]] = field(default_factory=dict)
     has_config_error: bool = False
+    incomplete_genres: set[GenreId] = field(default_factory=set)
+    """Gemini 分析の失敗で、記事の一部または全部を処理できなかった可能性があるジャンル（R8.9）。"""
+
+    def mark_incomplete(self, genre: GenreId) -> None:
+        """処理できなかった記事があるジャンルを記録する（見出しに注記を付けるため。R8.9）。"""
+        self.incomplete_genres.add(genre)
 
     def warn(self, stage: str, message: str) -> None:
         self.warnings.append(Issue(stage, message))
