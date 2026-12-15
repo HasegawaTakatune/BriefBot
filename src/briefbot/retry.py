@@ -28,6 +28,7 @@ DEFAULT_MAX_WAIT: Final = 60.0
 
 _RETRY_INFO_TYPE: Final = "type.googleapis.com/google.rpc.RetryInfo"
 _DURATION_RE: Final = re.compile(r"^\s*(\d+(?:\.\d+)?)s\s*$")
+_PER_DAY_RE: Final = re.compile(r"per\s+day", re.IGNORECASE)
 
 
 def _is_transient_status(code: int) -> bool:
@@ -46,8 +47,51 @@ def _error_body(exc: BaseException) -> Any:
     return body
 
 
+def _status_code(exc: BaseException) -> int | None:
+    if isinstance(exc, interactions_errors.APIStatusError):
+        return exc.status_code
+    if isinstance(exc, genai_errors.APIError):
+        return exc.code
+    if isinstance(exc, httpx.HTTPStatusError):
+        return exc.response.status_code
+    return None
+
+
+def is_daily_quota_error(exc: BaseException) -> bool:
+    """1 日あたりの利用上限（RPD）に達した 429 か。
+
+    数時間（太平洋時間の 0 時）まで回復しないため、再試行しても枠と時間を無駄にするだけになる。
+    メッセージの「per day」か、QuotaFailure の quotaId（`...PerDay...`）で判定する。
+    """
+    if _status_code(exc) != 429:
+        return False
+    body = _error_body(exc)
+    error: Any = body.get("error", body) if isinstance(body, dict) else None
+    if not isinstance(error, dict):
+        return False
+    message = error.get("message")
+    if isinstance(message, str) and _PER_DAY_RE.search(message):
+        return True
+    details = error.get("details")
+    if isinstance(details, list):
+        for detail in details:
+            violations = detail.get("violations") if isinstance(detail, dict) else None
+            if not isinstance(violations, list):
+                continue
+            for violation in violations:
+                quota_id = violation.get("quotaId") if isinstance(violation, dict) else None
+                if isinstance(quota_id, str) and "PerDay" in quota_id:
+                    return True
+    return False
+
+
 def is_transient_error(exc: BaseException) -> bool:
-    """レート制限・サーバーエラー・タイムアウト・接続エラーなど、再試行で回復しうるエラーか。"""
+    """レート制限・サーバーエラー・タイムアウト・接続エラーなど、再試行で回復しうるエラーか。
+
+    1 日あたりの利用上限による 429 は、待っても回復しないため対象外。
+    """
+    if is_daily_quota_error(exc):
+        return False
     if isinstance(exc, interactions_errors.APIStatusError):
         return _is_transient_status(exc.status_code or 0)
     if isinstance(exc, interactions_errors.APIConnectionError):  # タイムアウトを含む

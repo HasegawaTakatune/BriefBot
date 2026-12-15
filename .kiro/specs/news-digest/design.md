@@ -178,7 +178,8 @@ class GeminiClient(LlmClient): ...   # google-genai の Interactions API
   - `store=false` を指定し、入出力を Gemini 側に保存しない（無料枠の既定は 1 日保存）
 - モデル名は `settings.yaml` から（R5.11）。`temperature` は任意で、指定時のみ `generation_config` で送る（Gemini 3.6 以降では非推奨・無視される）
 - テストではフェイク実装に差し替える
-- 一時的エラー（429 / 5xx / タイムアウト）は `retry.py` の指数バックオフ（最大 4 回）で再試行（R9.1）
+- 一時的エラー（429 / 5xx / タイムアウト）は `retry.py` の指数バックオフ（最大 2 回、`retry_initial_wait_seconds` の 15 秒 → 30 秒）で再試行（R9.1）
+- 1 日あたりの利用上限（RPD）による 429 は当日中に回復しないため再試行せず、その実行の以降の呼び出しも API に送らずに失敗（`LlmQuotaExhausted`）とする。判定はメッセージの「per day」、または QuotaFailure の quotaId（`PerDay` を含む）
 - 1 回の呼び出しは `request_timeout_seconds`（初期値 120 秒）で打ち切る（SDK の既定は応答を無期限に待つため）
 - 最初の呼び出しから `time_budget_seconds`（初期値 720 秒）を過ぎたら、以降の呼び出し・再試行は行わず失敗（`LlmTimeBudgetExceeded`）とし、ジョブのタイムアウト（20 分）を防ぐ。待機後に時間が残らない再試行も行わない
 - 呼び出し間に `min_interval_seconds`（初期値 6 秒）の待機を入れ、RPM 制限を超えないようにする（R5.2）
@@ -311,9 +312,10 @@ fetch:
 gemini:
   model: gemini-4-hydrogen       # 無料枠で利用可能・新規プロジェクト向けの公式推奨モデル（2026-12 確認）
   # temperature: 0.2             # 任意。指定時のみ送る（Gemini 3.6 以降では非推奨・無視される）
-  batch_size: 40
+  batch_size: 100                # 無料枠の 1 日の回数制限（RPD）を考慮して大きめ
   min_interval_seconds: 6
-  max_retries: 4
+  max_retries: 2
+  retry_initial_wait_seconds: 15
   request_timeout_seconds: 120
   time_budget_seconds: 720
 selection:                       # 全ジャンル共通の既定値
@@ -424,7 +426,8 @@ class DigestItem(BaseModel):
 | 一部フィードの取得・解析失敗 | 警告してスキップ | 0 | R3.6 |
 | 全フィード失敗 | 中止 | 1 | R3.7 |
 | 公開日時・URL のない記事 | 黙って除外（件数はログ） | 0 | R3.4, R3.5 |
-| Gemini 一時エラー | 指数バックオフで最大 4 回再試行 | — | R9.1 |
+| Gemini 一時エラー | 指数バックオフで最大 2 回再試行 | — | R9.1 |
+| Gemini 1 日の利用上限（429 RPD） | 再試行せず、以降の呼び出しも行わずに該当バッチ / ジャンルを失敗扱い | 1 | R9.2 |
 | Gemini 呼び出しの合計時間超過 | 以降の呼び出し・再試行を行わず、該当バッチ / ジャンルを失敗扱い | 1 | R9.2 |
 | Gemini 第 1 段バッチ失敗 / スキーマ不適合 | そのバッチ除外、残り継続 | 1 | R5.9, R9.2 |
 | Gemini 第 2 段ジャンル失敗 | そのジャンル通知なし、他は継続 | 1 | R9.2 |
