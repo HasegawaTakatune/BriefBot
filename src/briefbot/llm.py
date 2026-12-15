@@ -27,6 +27,10 @@ class LlmResponseError(LlmError):
     """LLM の応答が空、または指定した JSON スキーマに適合しない。"""
 
 
+class LlmTimeBudgetExceeded(LlmError):
+    """1 回の実行で LLM 呼び出しに使える合計時間を使い切った。"""
+
+
 class LlmClient(Protocol):
     """プロンプトを送り、`schema` に適合する構造化データ（JSON）を受け取るクライアント。"""
 
@@ -55,6 +59,7 @@ COMPLETED_STATUS: Final = "completed"
 _API_ERRORS: Final = (
     interactions_errors.APIError,
     genai_errors.APIError,
+    genai_errors.ContinuationInterruptedError,
     httpx.HTTPError,
     TimeoutError,
     ConnectionError,
@@ -102,6 +107,9 @@ class GeminiClient:
     - 呼び出しの間に `min_interval_seconds` 以上の間隔を空ける（RPM 制限対策、R5.2）。
       再試行も 1 回の呼び出しとして数える
     - 一時的エラー（429 / 5xx / タイムアウト）は指数バックオフで再試行する（R9.1）
+    - 1 回の呼び出しは `request_timeout_seconds` で打ち切る（SDK の既定は無期限に応答を待つ）
+    - 最初の呼び出しから `time_budget_seconds` を過ぎたら、以降の呼び出し・再試行は行わず
+      `LlmTimeBudgetExceeded` とする（ジョブ全体のタイムアウトを防ぐ）
     - `temperature` は指定した場合のみ `generation_config` で送る（Gemini 3.6 以降では非推奨）
     """
 
@@ -113,6 +121,8 @@ class GeminiClient:
         temperature: float | None = None,
         min_interval_seconds: float = 6.0,
         max_retries: int = 4,
+        request_timeout_seconds: float = 120.0,
+        time_budget_seconds: float = 720.0,
         retry_initial_wait: float = DEFAULT_INITIAL_WAIT,
         retry_max_wait: float = DEFAULT_MAX_WAIT,
         client: Any = None,
@@ -123,6 +133,9 @@ class GeminiClient:
         self.temperature = temperature
         self.min_interval_seconds = min_interval_seconds
         self.max_retries = max_retries
+        self.request_timeout_seconds = request_timeout_seconds
+        self.time_budget_seconds = time_budget_seconds
+        self._deadline: float | None = None
         self._retry_initial_wait = retry_initial_wait
         self._retry_max_wait = retry_max_wait
         self._client: Any = client if client is not None else default_sdk_client(api_key)
@@ -140,6 +153,8 @@ class GeminiClient:
             temperature=settings.temperature,
             min_interval_seconds=settings.min_interval_seconds,
             max_retries=settings.max_retries,
+            request_timeout_seconds=settings.request_timeout_seconds,
+            time_budget_seconds=settings.time_budget_seconds,
             **kwargs,
         )
 
@@ -150,6 +165,18 @@ class GeminiClient:
                 logger.debug("Gemini API の呼び出し間隔を空けるため %.1f 秒待機します", remaining)
                 self._sleep(remaining)
         self._last_call_at = self._clock()
+
+    def _time_left(self) -> float:
+        """LLM 呼び出しに使える残り時間（秒）。最初の呼び出しの時点から数える。"""
+        if self._deadline is None:
+            self._deadline = self._clock() + self.time_budget_seconds
+        return self._deadline - self._clock()
+
+    def _budget_exceeded(self) -> LlmTimeBudgetExceeded:
+        return LlmTimeBudgetExceeded(
+            f"Gemini API の呼び出しに使える時間（{self.time_budget_seconds:g} 秒）を"
+            "使い切ったため、呼び出しを打ち切りました"
+        )
 
     def generate_json[M: BaseModel](self, prompt: str, schema: type[M]) -> M:
         request: dict[str, Any] = {
@@ -166,8 +193,15 @@ class GeminiClient:
             request["generation_config"] = {"temperature": self.temperature}
 
         def attempt() -> Any:
+            if self._time_left() <= 0:
+                raise self._budget_exceeded()
             self._wait_for_slot()
-            return self._client.interactions.create(**request)
+            time_left = self._time_left()
+            if time_left <= 0:
+                raise self._budget_exceeded()
+            # 数値の timeout は create() 全体（継続呼び出しを含む）の制限時間になる
+            timeout = min(self.request_timeout_seconds, time_left)
+            return self._client.interactions.create(**request, timeout=timeout)
 
         try:
             response = call_with_retry(
@@ -176,6 +210,7 @@ class GeminiClient:
                 initial_wait=self._retry_initial_wait,
                 max_wait=self._retry_max_wait,
                 sleep=self._sleep,
+                time_left=self._time_left,
             )
         except _API_ERRORS as exc:
             raise LlmError(

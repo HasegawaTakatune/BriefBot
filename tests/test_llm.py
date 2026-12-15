@@ -11,7 +11,14 @@ from pydantic import BaseModel, Field
 
 from briefbot import llm as llm_module
 from briefbot.config import GeminiSettings
-from briefbot.llm import FakeLlmClient, GeminiClient, LlmClient, LlmError, LlmResponseError
+from briefbot.llm import (
+    FakeLlmClient,
+    GeminiClient,
+    LlmClient,
+    LlmError,
+    LlmResponseError,
+    LlmTimeBudgetExceeded,
+)
 
 
 class Item(BaseModel):
@@ -62,6 +69,8 @@ def _client(
     temperature: float | None = None,
     min_interval_seconds: float = 6,
     max_retries: int = 4,
+    request_timeout_seconds: float = 120,
+    time_budget_seconds: float = 720,
 ) -> tuple[GeminiClient, FakeInteractions, FakeClock]:
     interactions = FakeInteractions(outcomes)
     clock = clock or FakeClock()
@@ -71,6 +80,8 @@ def _client(
         temperature=temperature,
         min_interval_seconds=min_interval_seconds,
         max_retries=max_retries,
+        request_timeout_seconds=request_timeout_seconds,
+        time_budget_seconds=time_budget_seconds,
         client=SimpleNamespace(interactions=interactions),
         clock=clock.monotonic,
         sleep=clock.sleep,
@@ -122,7 +133,13 @@ class TestGeminiClientRequest:
         assert interactions.calls[0]["generation_config"] == {"temperature": 0.2}
 
     def test_from_settings(self) -> None:
-        settings = GeminiSettings(model="gemini-x", min_interval_seconds=3, max_retries=2)
+        settings = GeminiSettings(
+            model="gemini-x",
+            min_interval_seconds=3,
+            max_retries=2,
+            request_timeout_seconds=60,
+            time_budget_seconds=300,
+        )
 
         client = GeminiClient.from_settings(
             settings, api_key="k", client=SimpleNamespace(interactions=FakeInteractions([]))
@@ -131,6 +148,8 @@ class TestGeminiClientRequest:
         assert client.model == "gemini-x"
         assert client.min_interval_seconds == 3
         assert client.max_retries == 2
+        assert client.request_timeout_seconds == 60
+        assert client.time_budget_seconds == 300
 
     def test_default_sdk_client_disables_builtin_retries(
         self, monkeypatch: pytest.MonkeyPatch
@@ -231,6 +250,53 @@ class TestGeminiClientRetry:
             client.generate_json("p", Answer)
 
         assert len(interactions.calls) == 1
+
+    def test_sends_request_timeout(self) -> None:
+        client, interactions, _ = _client([VALID_JSON], request_timeout_seconds=90)
+
+        client.generate_json("p", Answer)
+
+        assert interactions.calls[0]["timeout"] == 90
+
+    def test_request_timeout_is_capped_by_time_left(self) -> None:
+        client, interactions, clock = _client(
+            [VALID_JSON, VALID_JSON],
+            min_interval_seconds=0,
+            request_timeout_seconds=120,
+            time_budget_seconds=200,
+        )
+
+        client.generate_json("p", Answer)
+        clock.now += 150
+        client.generate_json("p", Answer)
+
+        assert interactions.calls[1]["timeout"] == 50
+
+    def test_raises_budget_exceeded_without_calling_api_when_time_is_up(self) -> None:
+        client, interactions, clock = _client(
+            [VALID_JSON, VALID_JSON], min_interval_seconds=0, time_budget_seconds=100
+        )
+
+        client.generate_json("p", Answer)
+        clock.now += 100
+
+        with pytest.raises(LlmTimeBudgetExceeded) as exc_info:
+            client.generate_json("p", Answer)
+
+        assert isinstance(exc_info.value, LlmError)
+        assert len(interactions.calls) == 1
+
+    def test_stops_retrying_when_time_budget_runs_out(self) -> None:
+        client, interactions, _ = _client(
+            [_api_error(503)] * 10, min_interval_seconds=0, time_budget_seconds=5
+        )
+
+        with pytest.raises(LlmError) as exc_info:
+            client.generate_json("p", Answer)
+
+        # 2 秒待って再試行した後、次の 4 秒の待機は残り 3 秒を超えるため打ち切る
+        assert len(interactions.calls) == 2
+        assert "503" in str(exc_info.value)
 
     def test_error_message_does_not_contain_api_key(self) -> None:
         client, _, _ = _client([_api_error(403)], min_interval_seconds=0)

@@ -146,6 +146,30 @@ class TestCallWithRetry:
         assert fn.calls == 1
         assert sleeps == []
 
+    def test_stops_retrying_when_wait_exceeds_time_left(self) -> None:
+        sleeps: list[float] = []
+        remaining = [10.0]
+
+        def sleep(seconds: float) -> None:
+            sleeps.append(seconds)
+            remaining[0] -= seconds
+
+        fn = _Flaky([_api_error(503)] * 10)
+
+        with pytest.raises(errors.ServerError):
+            call_with_retry(
+                fn,
+                max_retries=4,
+                initial_wait=2,
+                max_wait=60,
+                sleep=sleep,
+                time_left=lambda: remaining[0],
+            )
+
+        # 2 秒・4 秒は待てる（残り 4 秒）が、次の 8 秒は残り時間を超えるため打ち切る
+        assert sleeps == [2, 4]
+        assert fn.calls == 3
+
     def test_zero_retries_means_single_attempt(self) -> None:
         fn = _Flaky([_api_error(503)])
 
