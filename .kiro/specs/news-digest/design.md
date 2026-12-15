@@ -178,11 +178,32 @@ class GeminiClient(LlmClient): ...   # google-genai の Interactions API
   - `store=false` を指定し、入出力を Gemini 側に保存しない（無料枠の既定は 1 日保存）
 - モデル名は `settings.yaml` から（R5.11）。`temperature` は任意で、指定時のみ `generation_config` で送る（Gemini 3.6 以降では非推奨・無視される）
 - テストではフェイク実装に差し替える
-- 一時的エラー（429 / 5xx / タイムアウト）は `retry.py` の指数バックオフ（最大 2 回、`retry_initial_wait_seconds` の 15 秒 → 30 秒）で再試行（R9.1）
-- 1 日あたりの利用上限（RPD）による 429 は当日中に回復しないため再試行せず、その実行の以降の呼び出しも API に送らずに失敗（`LlmQuotaExhausted`）とする。判定はメッセージの「per day」、または QuotaFailure の quotaId（`PerDay` を含む）
+- 一時的エラー（429 / 5xx / タイムアウト）は `retry.py` の指数バックオフ（最大 2 回、`retry_initial_wait_seconds` の 15 秒 → 30 秒）で再試行（R9.1）。フォールバック先がある場合の回数は下記「モデルのフォールバック」に従う
+- 1 日あたりの利用上限（RPD）による 429 は当日中に回復しないため再試行せず、その実行の以降の呼び出しでそのモデルを使わない。フォールバック先がなければ失敗（`LlmQuotaExhausted`）とする。判定はメッセージの「per day」、または QuotaFailure の quotaId（`PerDay` を含む）
 - 1 回の呼び出しは `request_timeout_seconds`（初期値 120 秒）で打ち切る（SDK の既定は応答を無期限に待つため）
 - 最初の呼び出しから `time_budget_seconds`（初期値 720 秒）を過ぎたら、以降の呼び出し・再試行は行わず失敗（`LlmTimeBudgetExceeded`）とし、ジョブのタイムアウト（20 分）を防ぐ。待機後に時間が残らない再試行も行わない
 - 呼び出し間に `min_interval_seconds`（初期値 6 秒）の待機を入れ、RPM 制限を超えないようにする（R5.2）
+
+**モデルのフォールバック**（R5.11, R9.6〜R9.11）
+- 呼び出すモデルは `[model, *fallback_models]` の順の一覧（モデルチェーン）とする。`fallback_models` が空なら従来どおり 1 モデルで動作する
+- 1 回の `generate_json` は、チェーンのうち「この実行でまだ失敗と判定していない最初のモデル」から呼び出す
+- モデルごとの失敗判定と切り替え:
+
+  | 失敗の種類 | そのモデルでの再試行 | その後 |
+  |---|---|---|
+  | 5xx（503 high demand を含む）/ タイムアウト / 分単位の 429 | 次のモデルがあれば `retries_before_fallback` 回（初期値 1）、最後のモデルなら `max_retries` 回 | 失敗と判定して次のモデルへ（R9.6） |
+  | 1 日の利用上限（429 RPD） | しない | 失敗と判定して次のモデルへ（R9.7） |
+  | 429 以外の 4xx（リクエスト不正・モデル名の誤りなど） | しない | フォールバックせず `LlmError`（R9.9） |
+  | 応答のスキーマ不適合 / 未完了 | しない | フォールバックせず `LlmResponseError`（R9.9） |
+
+  - 503 の混雑はモデル単位で起きるため、混雑中のモデルで長く待つより早めに別モデルへ切り替える。再試行も 1 日の回数枠を消費する点も考慮する
+  - 無料枠の 1 日の上限はモデルごとに別枠のため、RPD に達したモデルからの切り替えでも処理を続けられる
+- 失敗と判定したモデルは、その実行の以降の呼び出しでも使わない（R9.8）。混雑中のモデルに毎バッチ再試行して時間と回数枠を使わないため。実行は 12 時間ごとなので、次の実行では再び主モデルから試す
+- 最後に残ったモデルの一時的エラーは失敗と判定せず（切り替え先がないため従来と同じ扱い）、そのバッチ / ジャンルだけを失敗とし、次の呼び出しでは再びそのモデルを試す
+- すべてのモデルが失敗と判定済みなら API を呼ばずに失敗とする（R9.10）。すべてが RPD 起因なら `LlmQuotaExhausted`、それ以外を含むなら `LlmError`。メッセージには試したモデルと各失敗理由を含める
+- `time_budget_seconds`・`min_interval_seconds`・`request_timeout_seconds` はモデル間で共有する（切り替えても合計時間・呼び出し間隔は変わらない）。`temperature` も全モデル共通
+- モデルを切り替えたときは WARNING ログを出す（例: `gemini-4-hydrogen が失敗したため <次のモデル> に切り替えます: HTTP 503 ...`）
+- `GeminiClient.calls_by_model: dict[str, int]` に、モデルごとの呼び出し成功回数を記録する。`pipeline` は分析後にこれを `RunReport` のサマリーへ `gemini_calls[<model>]=n` として出し、主モデル以外が 1 回以上使われていれば `report.warn()` する（R9.11。警告なので終了コードには影響しない）
 
 ### `analyzer.py`
 ```python
@@ -311,6 +332,11 @@ fetch:
   concurrency: 10
 gemini:
   model: gemini-4-hydrogen       # 無料枠で利用可能・新規プロジェクト向けの公式推奨モデル（2026-12 確認）
+  fallback_models:               # 主モデルの失敗時に順に試すモデル（R5.11, R9.6〜R9.8）。空なら切り替えない
+    - gemini-3.8-flash           # 主モデルから 1 段階ずつ下げる（いずれも無料枠・stable。2026-12 確認）
+    - gemini-3.6-flash
+    - gemini-3.5-flash-lite
+  retries_before_fallback: 1     # 次のモデルがあるとき、切り替え前にそのモデルで再試行する回数
   # temperature: 0.2             # 任意。指定時のみ送る（Gemini 3.6 以降では非推奨・無視される）
   batch_size: 100                # 無料枠の 1 日の回数制限（RPD）を考慮して大きめ
   min_interval_seconds: 6
@@ -426,8 +452,11 @@ class DigestItem(BaseModel):
 | 一部フィードの取得・解析失敗 | 警告してスキップ | 0 | R3.6 |
 | 全フィード失敗 | 中止 | 1 | R3.7 |
 | 公開日時・URL のない記事 | 黙って除外（件数はログ） | 0 | R3.4, R3.5 |
-| Gemini 一時エラー | 指数バックオフで最大 2 回再試行 | — | R9.1 |
-| Gemini 1 日の利用上限（429 RPD） | 再試行せず、以降の呼び出しも行わずに該当バッチ / ジャンルを失敗扱い | 1 | R9.2 |
+| Gemini 一時エラー（5xx / タイムアウト / 分単位の 429） | 指数バックオフで再試行（次のモデルがあれば `retries_before_fallback` 回、最後のモデルなら `max_retries` 回）し、なお失敗したら次のモデルへ切り替え | — | R9.1, R9.6 |
+| Gemini 1 日の利用上限（429 RPD） | 再試行せず次のモデルへ切り替え。以降の呼び出しでもそのモデルを使わない | — | R9.7, R9.8 |
+| Gemini フォールバック先のモデルで成功 | 警告を記録し、サマリーにモデル別の呼び出し回数を出力 | 0 | R9.11 |
+| Gemini 全モデルで失敗 | 該当バッチ / ジャンルを失敗扱い（以降の呼び出しも API に送らない） | 1 | R9.2, R9.10 |
+| Gemini リクエスト不正（429 以外の 4xx） | フォールバックせず該当バッチ / ジャンルを失敗扱い | 1 | R9.2, R9.9 |
 | Gemini 呼び出しの合計時間超過 | 以降の呼び出し・再試行を行わず、該当バッチ / ジャンルを失敗扱い | 1 | R9.2 |
 | Gemini 第 1 段バッチ失敗 / スキーマ不適合 | そのバッチ除外、残り継続 | 1 | R5.9, R9.2 |
 | Gemini 第 2 段ジャンル失敗 | そのジャンル通知なし、他は継続 | 1 | R9.2 |
@@ -449,7 +478,8 @@ class DigestItem(BaseModel):
   - `collector`: `tests/fixtures/` の RSS 2.0・Atom・RDF サンプル解析、ウィンドウ境界、日時欠落、HTML 除去
   - `urlnorm`: トラッキングパラメータ・末尾スラッシュ・大文字小文字・フラグメント
   - `history`: 読み込み時の 24 時間超の破棄、ファイルなし・破損時の空履歴と警告、URL 照合、ジャンル別の通知済み一覧、記録・保存の往復
-  - `llm`: Interactions API へのリクエスト内容（`response_format`・`store=false`）、応答の検証、再試行、呼び出し間隔（SDK はモック）
+  - `llm`: Interactions API へのリクエスト内容（`response_format`・`store=false`）、応答の検証、再試行、呼び出し間隔（SDK はモック）、
+    モデルのフォールバック（503 が続いたら次のモデルへ / RPD は再試行せず次へ / 失敗したモデルを以降使わない / 4xx・スキーマ不適合では切り替えない / 全モデル失敗 / 合計時間の共有 / `calls_by_model`）
   - `analyzer`: `FakeLlmClient` で正常応答・存在しない ID・スキーマ不適合・固定ジャンル優先・URL を元データから付与すること・通知済みの出来事の除外
   - `selector`: 閾値・上限・ジャンル別上書き・並び順
   - `notifier`: Embed 生成、10 件 / 6000 文字での分割、429 再送、未設定スキップ（`respx` で httpx をモック）
@@ -489,7 +519,7 @@ class DigestItem(BaseModel):
 | 5.3–5.6, 5.10 | `analyzer.score`（プロンプト・後処理） |
 | 5.7, 5.8 | `analyzer.digest` |
 | 5.9 | `GeminiClient.generate_json`（Interactions API の `response_format`）+ 検証 |
-| 5.11 | `settings.gemini.model` |
+| 5.11 | `settings.gemini.model` / `settings.gemini.fallback_models` |
 | 6.1 | `analyzer.digest` のプロンプト |
 | 6.2, 6.5 | `DigestItem` の URL 等を元データから付与 |
 | 6.3 | `analyzer` の ID 検証（URL を Gemini に渡さない） |
@@ -497,5 +527,7 @@ class DigestItem(BaseModel):
 | 7.1–7.3 | `selector`、`settings.selection` / `genres[].selection` |
 | 8.1–8.8 | `notifier.DiscordWebhookNotifier` |
 | 9.1, 9.2 | `retry.py`、`analyzer` の失敗時処理 |
+| 9.6–9.10 | `GeminiClient` のモデルチェーン（`fallback_models`・`retries_before_fallback`） |
+| 9.11 | `GeminiClient.calls_by_model`、`pipeline` の警告とサマリー出力 |
 | 9.3 | `RunReport.exit_code` |
 | 9.4, 9.5 | `RunReport` のサマリー・マスクフィルタ |

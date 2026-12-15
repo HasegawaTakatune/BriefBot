@@ -29,6 +29,20 @@ logger = logging.getLogger(__name__)
 
 GEMINI_API_KEY_ENV: Final = "GEMINI_API_KEY"
 COLLECT_STAGE: Final = "collect"
+LLM_STAGE: Final = "llm"
+
+
+def report_model_usage(llm: GeminiClient, report: RunReport) -> None:
+    """モデルごとの呼び出し成功回数をサマリーに出し、フォールバックしていれば警告する（R9.11）。"""
+    for model, calls in llm.calls_by_model.items():
+        report.count(f"gemini_calls[{model}]", calls)
+    fallback_calls = {m: n for m, n in llm.calls_by_model.items() if m != llm.model}
+    if fallback_calls:
+        used = ", ".join(f"{m}（{n} 回）" for m, n in fallback_calls.items())
+        report.warn(
+            LLM_STAGE,
+            f"主モデル {llm.model} が使えなかったため、フォールバック先を使いました: {used}",
+        )
 
 
 @dataclass(frozen=True)
@@ -162,6 +176,9 @@ async def _run(
         report.count("notified", notified, genre=genre.id)
         if items and posted and not options.dry_run:
             history.record(items, run_at, report)
+
+    if isinstance(llm, GeminiClient):
+        report_model_usage(llm, report)
 
     # Save（ドライラン時は保存しない）
     if options.dry_run:
