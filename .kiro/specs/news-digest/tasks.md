@@ -130,3 +130,16 @@
   - `calls_by_model` を記録し、`pipeline` でサマリーへの出力とフォールバック時の警告を行う
   - フォールバックの各ケース・全モデル失敗・成功回数の集計・サマリーと警告をテスト。`docs/SETUP.md` のトラブルシューティングを更新
   - _Requirements: 5.11, 9.6, 9.7, 9.8, 9.9, 9.10, 9.11_
+
+- [x] 12. 失敗した採点バッチの再送
+  - `GeminiSettings` に `rescore_failed_batches`（既定 true）と `rescore_wait_seconds`（既定 30）を追加し、`config/settings.yaml` に記載
+  - `analyzer.score` で、失敗したバッチ（`LlmQuotaExhausted`・`LlmTimeBudgetExceeded` を除く）を警告して再送待ちにし、全バッチの後に待機してから 1 回だけ再送する
+  - 再送に成功したら結果を採用して警告・`score_batches_recovered` を集計し、再送も失敗したら除外して error を記録する
+  - 再送の成功 / 失敗、上限・時間超過で再送しないこと、設定で無効にできること、待機時間（`sleep` を差し替え）をテスト。`docs/SETUP.md` を更新
+  - _Requirements: 9.2, 9.12_
+
+- [x] 13. 処理できなかった記事があるジャンルの見出し注記
+  - `RunReport` に `mark_incomplete` / `incomplete_genres` を追加し、`score`（最終的に失敗したバッチに含まれるジャンル。`auto` の記事があれば全ジャンル）と `digest`（失敗したジャンル）で記録する
+  - `Notifier.send` に `incomplete` 引数を追加し、見出しの末尾に「⚠️ Gemini の障害で一部の記事を処理できませんでした」を付ける（Discord・ドライランとも）
+  - `pipeline` から `incomplete` を渡し、注記の有無（0 件・1 件以上）、影響ジャンルの判定をテスト
+  - _Requirements: 8.8, 8.9, 9.2_

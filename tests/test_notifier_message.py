@@ -97,6 +97,16 @@ class TestBuildMessages:
             }
         ]
 
+    def test_incomplete_adds_note_to_heading(self) -> None:
+        note = " ⚠️ Gemini の障害で一部の記事を処理できませんでした"
+
+        empty = build_messages([], RUN_AT, incomplete=True)
+        some = build_messages([_item(n) for n in range(1, 12)], RUN_AT, incomplete=True)
+
+        assert empty[0]["content"] == "📰 2026-12-13 06:00 のニュース（0 件）" + note
+        assert some[0]["content"] == "📰 2026-12-13 06:00 のニュース（11 件）" + note
+        assert "content" not in some[1]  # 見出しは最初のメッセージだけ
+
     def test_single_message_with_heading(self) -> None:
         messages = build_messages([_item(1), _item(2)], RUN_AT)
 

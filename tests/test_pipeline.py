@@ -131,11 +131,21 @@ class RecordingNotifier:
     def __init__(self, fail: frozenset[str] = frozenset()) -> None:
         self.sent: dict[str, list[DigestItem]] = {}
         self.called: list[str] = []
+        self.incomplete: set[str] = set()
         self.fail = fail
 
-    async def send(self, genre: GenreConfig, items: list[DigestItem], run_at: datetime) -> bool:
+    async def send(
+        self,
+        genre: GenreConfig,
+        items: list[DigestItem],
+        run_at: datetime,
+        *,
+        incomplete: bool = False,
+    ) -> bool:
         assert run_at.utcoffset() == timedelta(hours=9)  # settings.timezone（Asia/Tokyo）
         self.called.append(genre.id)
+        if incomplete:
+            self.incomplete.add(genre.id)
         if items:
             self.sent[genre.id] = list(items)
         return genre.id not in self.fail
@@ -486,13 +496,35 @@ class TestErrors:
         report = run(
             RunOptions(config_dir=config_dir),
             env=ENV,
-            llm=FakeLlmClient([LlmError("boom")]),
+            # 初回と、全バッチの後の再送（R9.12）の両方で失敗する
+            llm=FakeLlmClient([LlmError("boom"), LlmError("boom")]),
             notifier=notifier,
             now=NOW,
         )
 
         assert report.exit_code == EXIT_ERROR
         assert notifier.sent == {}
+        # 総合フィードの記事を含むバッチが失敗したため、全ジャンルの見出しに注記を付ける（R8.9）
+        assert notifier.incomplete == set(notifier.called)
+        assert len(notifier.called) == 4
+
+    @respx.mock
+    def test_score_recovered_by_rescore_exits_0(self, config_dir: Path) -> None:
+        _mock_fixture_feeds(respx.mock)
+        notifier = RecordingNotifier()
+
+        report = run(
+            RunOptions(config_dir=config_dir),
+            env=ENV,
+            llm=FakeLlmClient([LlmError("boom"), *[responder] * 10]),
+            notifier=notifier,
+            now=NOW,
+        )
+
+        assert report.exit_code == EXIT_OK
+        assert report.counts["score_batches_recovered"] == 1
+        assert notifier.sent
+        assert notifier.incomplete == set()
 
     @respx.mock
     def test_digest_failure_of_one_genre_continues_others(self, config_dir: Path) -> None:
@@ -510,6 +542,7 @@ class TestErrors:
         assert report.exit_code == EXIT_ERROR
         assert "it-security" not in notifier.sent
         assert len(notifier.sent["lang-framework"]) == 2
+        assert notifier.incomplete == {"it-security"}
 
     @respx.mock
     def test_history_save_failure_exits_1(self, config_dir: Path, tmp_path: Path) -> None:

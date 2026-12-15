@@ -211,7 +211,9 @@ def score(articles: list[Article], ctx: AnalysisContext, llm: LlmClient, report:
 def digest(genre: Genre, candidates: list[ScoredArticle], ctx: AnalysisContext, llm: LlmClient, report: RunReport) -> list[DigestItem]: ...
 ```
 
-**第 1 段 score**（バッチサイズ初期値 40 件）（R5.1, R5.3〜R5.6, R5.10, R6.4）
+**第 1 段 score**（バッチサイズ初期値 100 件）（R5.1, R5.3〜R5.6, R5.10, R6.4）
+- バッチ分け: バッチ数は `ceil(記事数 / batch_size)` とし、記事をフィードごとにまとめてから各バッチへ 1 件ずつ順に配る。
+  収集順（フィード順 = ジャンル順）のまま区切ると、1 バッチの失敗で特定ジャンルの記事がまとめて失われるため。結果は入力の順に戻して返す
 - 入力: 各記事を短い ID（`a1`, `a2` …）・タイトル・本文概要・フィード名・固定ジャンル（あれば）で表現。**URL は渡さない**
 - プロンプトに含める情報: 4 ジャンルの定義、追跡対象の名前とキーワード一覧、重要度基準、除外基準（エンタメ・芸能）
 - 出力スキーマ: `[{id, genre: "it-security"|"lang-framework"|"economy"|"society"|"excluded", importance: 1-5, sufficient: bool}]`
@@ -219,7 +221,21 @@ def digest(genre: Genre, candidates: list[ScoredArticle], ctx: AnalysisContext, 
   - 入力に存在しない `id` は破棄（R6.3）
   - 固定ジャンルフィードの記事は、Gemini が `excluded` と判定した場合を除き設定ジャンルを採用（R5.4）
   - `sufficient=false` または `excluded` は除外（R5.10, R6.4）
-  - 応答が取得できない / スキーマ不適合のバッチは、そのバッチ全件を除外し `report.error()`（R5.9, R9.2）
+  - 応答が取得できない / スキーマ不適合のバッチは、すぐには除外せず「再送待ち」にして `report.warn()` する（R9.12）
+- 失敗したバッチの再送（R9.12）:
+  - 全バッチを 1 回ずつ送った後、再送待ちのバッチがあれば `gemini.rescore_wait_seconds`（初期値 30 秒）待ってから、
+    各バッチを 1 回だけ再送する（バッチの中身は変えない）。混雑（503）は一時的なことが多いため
+  - 再送しない失敗: `LlmQuotaExhausted`（全モデルが 1 日の上限）と `LlmTimeBudgetExceeded`（合計時間超過）。
+    再送しても API に届かないため、最初の失敗の時点で `report.error()` する
+  - 再送で使うモデルは R9.8 に従う（その実行で失敗と判定したモデルは使わない）。待機も Gemini 呼び出しの合計時間
+    （`time_budget_seconds`）に含まれ、残りがなければ `LlmTimeBudgetExceeded` で失敗する
+  - 再送に成功したバッチは結果を採用し `report.warn()`（終了コードに影響しない）、件数を `score_batches_recovered` に集計する
+  - 再送も失敗したバッチは全件を除外し `report.error()`（R5.9, R9.2）
+  - `gemini.rescore_failed_batches: false` で再送しない（失敗したバッチは従来どおりすぐ除外して `report.error()`）
+  - テスト用に `score()` は待機関数 `sleep`（既定 `time.sleep`）を受け取る
+- 処理できなかった記事があるジャンルの記録（R8.9）:
+  - 最終的に失敗したバッチに含まれる固定ジャンルフィードの記事のジャンルと、総合フィード（`auto`）の記事が含まれていれば
+    全ジャンルを `report.mark_incomplete(genre)` で記録する
 
 **第 2 段 digest**（ジャンルごとに 1 回）（R4.5, R5.7, R5.8, R6.1）
 ```python
@@ -236,7 +252,7 @@ def digest(genre: Genre, candidates: list[ScoredArticle], ctx: AnalysisContext, 
   - 1 つの記事 ID が複数グループに現れた場合は最初のグループのみ採用
   - `summary` が空なら破棄。200 文字を超える場合は切り詰める
   - **URL・配信元・公開日時は Gemini の出力ではなく、代表記事の元データから付与する**（R6.2, R6.5）
-- 失敗時はそのジャンルを通知せず `report.error()`（R9.2）
+- 失敗時はそのジャンルを通知せず `report.error()`（R9.2）し、`report.mark_incomplete(genre.id)` で記録する（R8.9）
 
 ### `selector.py`
 ```python
@@ -250,8 +266,10 @@ def limit_digests(items: list[DigestItem], rule: SelectionRule) -> list[DigestIt
 ### `notifier.py`
 ```python
 class Notifier(Protocol):
-    async def send(self, genre: Genre, items: list[DigestItem], run_at: datetime) -> bool: ...
+    async def send(self, genre: Genre, items: list[DigestItem], run_at: datetime,
+                   *, incomplete: bool = False) -> bool: ...
     # 全メッセージの投稿に成功したら True（通知履歴への記録に使う。R4.7）
+    # incomplete=True なら見出しに「処理できなかった記事がある」旨を付ける（R8.9）
 
 class DiscordWebhookNotifier(Notifier): ...
 class DryRunNotifier(Notifier): ...   # 標準出力に整形表示（R1.4）
@@ -265,12 +283,18 @@ class DryRunNotifier(Notifier): ...   # 標準出力に整形表示（R1.4）
 - HTTP 429 は応答の `retry_after` 秒待って再送、5xx は指数バックオフ（最大 3 回）（R8.5）
 - 再試行後も失敗したジャンルは `report.error()` して他ジャンルを継続（R8.6）
 - 対象記事 0 件のジャンルには見出し（0 件）だけを投稿する（停止と区別するため。R8.8）
+- Gemini 分析の失敗で記事を処理できなかった可能性があるジャンル（`incomplete=True`）は、件数にかかわらず見出しの末尾に
+  ` ⚠️ Gemini の障害で一部の記事を処理できませんでした` を付ける（R8.9）。
+  例: `📰 2026-12-13 06:00 のニュース（0 件） ⚠️ Gemini の障害で一部の記事を処理できませんでした`
+- `pipeline` は `genre.id in report.incomplete_genres` を `incomplete` に渡す。`DryRunNotifier` も同じ見出しを表示する
 
 ### `report.py`
 ```python
 class RunReport:
     def warn(self, stage: str, message: str) -> None: ...
     def error(self, stage: str, message: str) -> None: ...
+    def mark_incomplete(self, genre: GenreId) -> None: ...   # 処理できなかった記事があるジャンルを記録（R8.9）
+    incomplete_genres: set[GenreId]
     def count(self, key: str, value: int, genre: GenreId | None = None) -> None: ...
     @property
     def exit_code(self) -> int: ...   # 0: 正常 / 1: エラーあり / 2: 設定エラー
@@ -344,6 +368,8 @@ gemini:
   retry_initial_wait_seconds: 15
   request_timeout_seconds: 120
   time_budget_seconds: 720
+  rescore_failed_batches: true   # 失敗した採点バッチを、全バッチの後に 1 回だけ再送する（R9.12）
+  rescore_wait_seconds: 30       # 再送前の待機時間（秒）。合計時間（time_budget_seconds）に含まれる
 selection:                       # 全ジャンル共通の既定値
   threshold: 4
   max_items: 10
@@ -458,8 +484,10 @@ class DigestItem(BaseModel):
 | Gemini 全モデルで失敗 | 該当バッチ / ジャンルを失敗扱い（以降の呼び出しも API に送らない） | 1 | R9.2, R9.10 |
 | Gemini リクエスト不正（429 以外の 4xx） | フォールバックせず該当バッチ / ジャンルを失敗扱い | 1 | R9.2, R9.9 |
 | Gemini 呼び出しの合計時間超過 | 以降の呼び出し・再試行を行わず、該当バッチ / ジャンルを失敗扱い | 1 | R9.2 |
-| Gemini 第 1 段バッチ失敗 / スキーマ不適合 | そのバッチ除外、残り継続 | 1 | R5.9, R9.2 |
-| Gemini 第 2 段ジャンル失敗 | そのジャンル通知なし、他は継続 | 1 | R9.2 |
+| Gemini 第 1 段バッチ失敗 / スキーマ不適合（初回） | 残りのバッチの後に待機してから 1 回だけ再送（上限・時間超過による失敗は再送しない） | — | R9.12 |
+| Gemini 第 1 段バッチの再送に成功 | 結果を採用し警告 | 0 | R9.12 |
+| Gemini 第 1 段バッチ失敗（再送後も） | そのバッチ除外、残り継続。影響するジャンルの見出しに注記 | 1 | R5.9, R9.2, R8.9 |
+| Gemini 第 2 段ジャンル失敗 | そのジャンルは見出し（0 件）と注記のみ、他は継続 | 1 | R9.2, R8.9 |
 | 存在しない ID を含む応答 | 該当項目のみ破棄 | 0 | R6.3 |
 | 通知履歴がない（初回・キャッシュ消失） | 空の履歴で継続 | 0 | R4.6 |
 | 通知履歴が壊れている | 警告して空の履歴で継続 | 0 | R4.6 |
@@ -526,8 +554,10 @@ class DigestItem(BaseModel):
 | 6.4 | `score` の `sufficient` 判定 |
 | 7.1–7.3 | `selector`、`settings.selection` / `genres[].selection` |
 | 8.1–8.8 | `notifier.DiscordWebhookNotifier` |
+| 8.9 | `RunReport.mark_incomplete` / `incomplete_genres`、`Notifier.send(incomplete=...)` の見出し注記 |
 | 9.1, 9.2 | `retry.py`、`analyzer` の失敗時処理 |
 | 9.6–9.10 | `GeminiClient` のモデルチェーン（`fallback_models`・`retries_before_fallback`） |
+| 9.12 | `analyzer.score` の再送（`gemini.rescore_failed_batches` / `rescore_wait_seconds`） |
 | 9.11 | `GeminiClient.calls_by_model`、`pipeline` の警告とサマリー出力 |
 | 9.3 | `RunReport.exit_code` |
 | 9.4, 9.5 | `RunReport` のサマリー・マスクフィルタ |

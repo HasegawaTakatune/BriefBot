@@ -69,6 +69,10 @@ class GeminiSettings(_ConfigModel):
 
     超えた場合は以降の呼び出し・再試行を行わず失敗として扱い、ジョブのタイムアウトを防ぐ。
     """
+    rescore_failed_batches: bool = True
+    """失敗した採点バッチを、全バッチの採点後に 1 回だけ再送する（R9.12）。"""
+    rescore_wait_seconds: float = Field(default=30, ge=0)
+    """再送前の待機時間。`time_budget_seconds` に含まれる。"""
 
 
 class SelectionRule(_ConfigModel):

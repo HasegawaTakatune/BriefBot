@@ -20,6 +20,8 @@ gemini:
   retry_initial_wait_seconds: 15 # 再試行までの最初の待機時間（秒）。以降は 2 倍ずつ延ばす（上限 60 秒）
   request_timeout_seconds: 120   # API 呼び出し 1 回あたりのタイムアウト（秒）
   time_budget_seconds: 720       # 1 回の実行で Gemini 呼び出しに使える合計時間（秒）。超えたら打ち切る
+  rescore_failed_batches: true   # 採点に失敗したバッチを、全バッチの後に 1 回だけ再送する（混雑は一時的なことが多いため）
+  rescore_wait_seconds: 30       # 再送前の待機時間（秒）。time_budget_seconds に含まれる
 
 selection:                       # 全ジャンル共通の既定値（genres.yaml でジャンル別に上書き可能）
   threshold: 4                   # この重要度（1〜5）以上の記事を通知対象にする

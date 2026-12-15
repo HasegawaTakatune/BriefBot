@@ -198,6 +198,7 @@ class TestDigestFailure:
         assert report.errors[0].stage == "digest"
         assert "it-security" in report.errors[0].message
         assert report.exit_code == 1
+        assert report.incomplete_genres == {"it-security"}  # 見出しに注記を付ける（R8.9）
 
     def test_schema_mismatch_records_error(self) -> None:
         llm = FakeLlmClient([{"groups": [{"representative_id": "a1"}]}])

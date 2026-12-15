@@ -170,8 +170,10 @@ async def _run(
         report.count("candidates", len(genre_candidates), genre=genre.id)
         items = digest(genre, genre_candidates, ctx, llm, report, history.recent_digests(genre.id))
         items = limit_digests(items, rules[genre.id])
-        # 0 件でも見出しだけ投稿し、Discord 上で停止と区別できるようにする（R8.8）
-        posted = await notifier.send(genre, items, run_at)
+        # 0 件でも見出しだけ投稿し、Discord 上で停止と区別できるようにする（R8.8）。
+        # Gemini の失敗で処理できなかった記事があれば、見出しに注記を付ける（R8.9）
+        incomplete = genre.id in report.incomplete_genres
+        posted = await notifier.send(genre, items, run_at, incomplete=incomplete)
         notified = len(items) if posted else 0
         report.count("notified", notified, genre=genre.id)
         if items and posted and not options.dry_run:

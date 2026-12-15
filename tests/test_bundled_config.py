@@ -130,6 +130,8 @@ def test_bundled_gemini_settings() -> None:
     )
     assert config.settings.gemini.retries_before_fallback == 1
     assert config.settings.gemini.temperature is None
+    assert config.settings.gemini.rescore_failed_batches is True
+    assert config.settings.gemini.rescore_wait_seconds == 30
 
 
 def test_bundled_history_settings() -> None:
