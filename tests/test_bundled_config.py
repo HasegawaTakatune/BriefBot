@@ -17,6 +17,13 @@ EXPECTED_FEEDS: dict[str, str] = {
     "https://jvn.jp/rss/jvn.rdf": "it-security",
     "https://www.jpcert.or.jp/rss/jpcert.rdf": "it-security",
     "https://www.security-next.com/feed": "it-security",
+    # it-security（AI 企業の発表）
+    "https://raw.githubusercontent.com/Olshansk/rss-feeds/main/feeds/feed_anthropic_news.xml": (
+        "it-security"
+    ),
+    "https://openai.com/news/rss.xml": "it-security",
+    "https://deepmind.google/blog/rss.xml": "it-security",
+    "https://blog.google/technology/ai/rss/": "it-security",
     # 総合フィード
     "https://feed.infoq.com/": "auto",
     "https://hnrss.org/frontpage?points=200": "auto",
@@ -37,20 +44,29 @@ EXPECTED_FEEDS: dict[str, str] = {
 }
 
 # (名前, 公式フィード, GitHub, Zenn, Qiita)
-EXPECTED_TOPICS: list[tuple[str, str, str | None, str, str]] = [
-    ("Laravel", "https://laravel-news.com/feed", "laravel/framework", "laravel", "laravel"),
-    ("Python", "https://blog.python.org/feeds/posts/default", None, "python", "python"),
+EXPECTED_TOPICS: list[tuple[str, list[str], str | None, str, str]] = [
+    ("Laravel", ["https://laravel-news.com/feed"], "laravel/framework", "laravel", "laravel"),
+    ("Python", ["https://blog.python.org/feeds/posts/default"], None, "python", "python"),
     (
         "TypeScript",
-        "https://devblogs.microsoft.com/typescript/feed/",
+        ["https://devblogs.microsoft.com/typescript/feed/"],
         "microsoft/TypeScript",
         "typescript",
         "typescript",
     ),
-    ("Vue", "https://blog.vuejs.org/feed.rss", "vuejs/core", "vue", "vue.js"),
-    ("Nuxt", "https://nuxt.com/blog/rss.xml", "nuxt/nuxt", "nuxt", "nuxt"),
-    ("PHP", "https://www.php.net/feed.atom", None, "php", "php"),
-    ("Rust", "https://blog.rust-lang.org/feed.xml", "rust-lang/rust", "rust", "rust"),
+    ("Vue", ["https://blog.vuejs.org/feed.rss"], "vuejs/core", "vue", "vue.js"),
+    ("Nuxt", ["https://nuxt.com/blog/rss.xml"], "nuxt/nuxt", "nuxt", "nuxt"),
+    ("PHP", ["https://www.php.net/feed.atom"], None, "php", "php"),
+    ("Rust", ["https://blog.rust-lang.org/feed.xml"], "rust-lang/rust", "rust", "rust"),
+    (
+        "JavaScript",
+        ["https://nodejs.org/en/feed/blog.xml", "https://v8.dev/blog.atom"],
+        None,
+        "javascript",
+        "javascript",
+    ),
+    ("Next.js", ["https://nextjs.org/feed.xml"], None, "nextjs", "next.js"),
+    ("Go", ["https://go.dev/blog/feed.atom"], None, "go", "go"),
 ]
 
 
@@ -90,11 +106,7 @@ def test_initial_topics(config: AppConfig) -> None:
         )
         for t in config.topics
     ]
-    expected = [
-        (name, [feed], github, zenn, qiita) for name, feed, github, zenn, qiita in EXPECTED_TOPICS
-    ]
-
-    assert actual == expected
+    assert actual == EXPECTED_TOPICS
     assert all(t.enabled for t in config.topics)
     assert all(t.keywords for t in config.topics)
 
