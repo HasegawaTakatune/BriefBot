@@ -12,6 +12,14 @@ feeds:
   - { name: JPCERT/CC, url: "https://www.jpcert.or.jp/rss/jpcert.rdf", genre: it-security }
   - { name: Security NEXT, url: "https://www.security-next.com/feed", genre: it-security }
 
+  # --- AI（生成 AI 企業の公式発表） ---
+  # Anthropic は公式 RSS がないため、公式ニュースページを定期取得している非公式ミラーを使う
+  # （記事リンクは anthropic.com の公式記事を指す）
+  - { name: Anthropic News, url: "https://raw.githubusercontent.com/Olshansk/rss-feeds/main/feeds/feed_anthropic_news.xml", genre: it-security }
+  - { name: OpenAI News, url: "https://openai.com/news/rss.xml", genre: it-security }
+  - { name: Google DeepMind, url: "https://deepmind.google/blog/rss.xml", genre: it-security }
+  - { name: Google AI Blog, url: "https://blog.google/technology/ai/rss/", genre: it-security }
+
   # --- 総合フィード（Gemini がジャンルを判定） ---
   - { name: InfoQ, url: "https://feed.infoq.com/", genre: auto }
   - { name: Hacker News, url: "https://hnrss.org/frontpage?points=200", genre: auto }

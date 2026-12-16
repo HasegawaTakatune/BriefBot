@@ -4,7 +4,7 @@
 genres:
   - id: it-security
     name: IT・ITエンジニア・脆弱性
-    description: IT 業界・エンジニアリング・クラウド・AI・セキュリティ・脆弱性情報
+    description: IT 業界・エンジニアリング・クラウド・AI（Anthropic・OpenAI・Google など AI 企業の発表や生成 AI の動向を含む）・セキュリティ・脆弱性情報
     webhook_env: DISCORD_WEBHOOK_IT_SECURITY
 
   - id: lang-framework

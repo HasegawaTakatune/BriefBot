@@ -54,3 +54,24 @@ topics:
     github: rust-lang/rust
     zenn: rust
     qiita: rust
+
+  # Node.js は GitHub Releases がパッチリリースで多いため、公式ブログのみ追う
+  - name: JavaScript
+    keywords: [JavaScript, ECMAScript, TC39, Node.js, V8, npm]
+    feeds: ["https://nodejs.org/en/feed/blog.xml", "https://v8.dev/blog.atom"]
+    zenn: javascript
+    qiita: javascript
+
+  # vercel/next.js の Releases は canary が毎日出てノイズになるため使わない
+  - name: Next.js
+    keywords: [Next.js, App Router, Turbopack, Vercel]
+    feeds: ["https://nextjs.org/feed.xml"]
+    zenn: nextjs
+    qiita: next.js
+
+  # golang/go は GitHub Releases を使っていない（タグのみ）
+  - name: Go
+    keywords: [Go, Golang, gopls, Go modules]
+    feeds: ["https://go.dev/blog/feed.atom"]
+    zenn: go
+    qiita: go
