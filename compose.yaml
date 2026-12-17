@@ -1,0 +1,15 @@
+# ローカル開発用。例:
+#   docker compose build
+#   docker compose run --rm app uv run pytest
+#   docker compose run --rm app            # ドライラン
+services:
+  app:
+    build: .
+    image: briefbot-dev
+    # ソースをマウントするので、編集はイメージを作り直さずに反映される
+    # （仮想環境はイメージ内の /opt/venv にあり、マウントの影響を受けない）
+    volumes:
+      - .:/app
+    env_file:
+      - path: .env
+        required: false # .env がなくてもテスト・Lint は動かせる

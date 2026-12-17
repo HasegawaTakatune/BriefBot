@@ -48,6 +48,11 @@ uv run ruff format .       # Format
 uv run mypy src            # 型チェック
 ```
 
+PC の環境を汚さないため、ローカルでは Docker（`Dockerfile` + `compose.yaml`）の利用を推奨する。
+上記コマンドは `docker compose run --rm app <コマンド>` の形でコンテナ内で実行できる（例: `docker compose run --rm app uv run pytest`）。
+- イメージ: `python:3.12-slim` + uv（バージョン固定）。仮想環境はソース外の `/opt/venv` に置き、ソースはバインドマウントする
+- GitHub Actions の定期実行は従来どおり uv を直接使う（Docker は使わない）。CI の `docker` ジョブでイメージのビルドとテストを確認する
+
 ## コーディング規約
 - 型ヒントを必ず付ける
 - 外部 I/O（RSS・Gemini・Discord）はインターフェースで分離し、テストではモックに差し替える
@@ -66,7 +71,7 @@ uv run mypy src            # 型チェック
   - 入出力をサーバーに保存しないよう `store=false` を指定する
 
 ## 保守・セキュリティ
-- 依存パッケージ・GitHub Actions の更新は Dependabot（週次、グループ化）で行う
+- 依存パッケージ・GitHub Actions・Docker イメージ（ベースイメージと uv）の更新は Dependabot（週次、グループ化）で行う
 - `security` ワークフロー（週次）で pip-audit による依存の脆弱性確認と、Python のサポート期限確認を行う
 - 自前コードの静的解析は CodeQL の default setup（GitHub 側の設定）で行う
 - 公開リポジトリの 60 日無効化を防ぐため、`keepalive` ワークフローが毎月ワークフローを有効化し直す

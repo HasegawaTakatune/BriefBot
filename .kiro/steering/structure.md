@@ -18,6 +18,8 @@ BriefBot/
 │   └── __main__.py       # エントリーポイント
 ├── tests/                # pytest（src と同じ構成でミラー）
 │   └── fixtures/         # テスト用 RSS・API レスポンス
+├── Dockerfile            # ローカル開発・実行用イメージ
+├── compose.yaml          # ローカル開発用（ソースをマウント）
 ├── pyproject.toml
 └── .env.example
 ```

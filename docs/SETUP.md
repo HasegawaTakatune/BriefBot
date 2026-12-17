@@ -9,7 +9,7 @@ BriefBot を動かすために、人の手で行う必要がある最低限の�
 | 2 | Discord チャンネルと Webhook の作成 | Discord サーバーの管理権限 |
 | 3 | GitHub Secrets の登録 | リポジトリの管理権限 |
 | 4 | 動作確認（ドライラン → 本番） | — |
-| 5 | （任意）ローカル実行の準備 | Python 3.12 / uv |
+| 5 | （任意）ローカル実行の準備 | Docker（推奨）または uv |
 
 ---
 
@@ -124,9 +124,34 @@ GitHub Actions のキャッシュで実行間に引き継ぎます。**人が行
 
 ## 5. （任意）ローカル実行の準備
 
+PC に Python や uv を入れずに済む **Docker（5-A、推奨）** と、PC に uv を入れる **5-B** のどちらかで準備します。
+どちらの場合も、先にリポジトリ直下で `.env.example` をコピーして `.env` を作り、手順 1・2 の値を記入します（`.env` はコミットされません）。
+
+### 5-A. Docker で動かす（推奨）
+
+Python 3.12・uv・依存パッケージはすべてコンテナの中に入るため、PC の環境を汚さず、PC ごとの差も出ません。
+
+1. [Docker Desktop](https://docs.docker.com/get-started/get-docker/)（Windows / Mac）または Docker Engine + Compose プラグイン（Linux）をインストール
+2. リポジトリ直下で以下を実行
+   ```bash
+   docker compose build                                           # 初回と、依存パッケージを変えたときだけ
+   docker compose run --rm app                                    # ドライラン（Discord に投稿しない）
+   docker compose run --rm app uv run python -m briefbot          # 実際に投稿
+   docker compose run --rm app uv run pytest                      # テスト
+   docker compose run --rm app uv run ruff check .                # Lint
+   docker compose run --rm app uv run ruff format .               # Format
+   docker compose run --rm app uv run mypy src                    # 型チェック
+   ```
+   - リポジトリのフォルダをコンテナの `/app` にマウントしているので、コードや `config/` の編集はイメージを作り直さずに反映されます
+   - 仮想環境はコンテナ内の `/opt/venv` にあり、PC 側に `.venv` は作られません
+   - `pyproject.toml` / `uv.lock` を変えたら `docker compose build` をやり直してください
+   - 不要になったら `docker compose down --rmi local` でイメージごと削除できます
+   - Linux ではコンテナが root で動くため、`.briefbot/` などコンテナが作ったファイルが root 所有になります。気になる場合は `sudo chown -R "$USER" .` で戻してください
+
+### 5-B. PC に uv を入れて動かす
+
 1. [uv をインストール](https://docs.astral.sh/uv/getting-started/installation/)
-2. リポジトリ直下で `.env.example` をコピーして `.env` を作り、手順 1・2 の値を記入（`.env` はコミットされません）
-3. 以下を実行
+2. 以下を実行
    ```bash
    uv sync
    uv run python -m briefbot --dry-run   # Discord に投稿せず内容を確認
@@ -157,7 +182,7 @@ GitHub Actions のキャッシュで実行間に引き継ぎます。**人が行
 
 | ワークフロー / 設定 | タイミング | 内容 | 人が行うこと |
 |---|---|---|---|
-| Dependabot（`.github/dependabot.yml`） | 毎週月曜 9:00 / 脆弱性の公開時 | Python パッケージと GitHub Actions の更新 PR を作成 | CI が緑なら PR をマージ |
+| Dependabot（`.github/dependabot.yml`） | 毎週月曜 9:00 / 脆弱性の公開時 | Python パッケージ・GitHub Actions・Docker イメージ（ベースイメージと uv）の更新 PR を作成 | CI が緑なら PR をマージ |
 | `security`（`.github/workflows/security.yml`） | 毎週月曜 9:00 | pip-audit で依存パッケージの既知の脆弱性を確認、Python 3.12 のサポート期限を確認 | 失敗メールが来たら Dependabot の PR をマージ、または該当パッケージを更新 |
 | CodeQL（GitHub の Code scanning） | push / PR / 毎週 | 自分たちのコードの脆弱性を静的解析 | 「Security」タブにアラートが出たら確認 |
 | `keepalive`（`.github/workflows/keepalive.yml`） | 毎月 1 日 9:00 | 定期実行が 60 日で無効になるのを防ぐため、ワークフローを有効化し直す | なし |

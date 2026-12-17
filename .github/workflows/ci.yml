@@ -39,3 +39,16 @@ jobs:
 
       - name: Test (pytest)
         run: uv run pytest
+
+  # Docker の開発環境（Dockerfile / compose.yaml）が壊れていないことを確認する
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build image
+        run: docker compose build
+
+      - name: Test in container (pytest)
+        run: docker compose run --rm -T app uv run --frozen pytest

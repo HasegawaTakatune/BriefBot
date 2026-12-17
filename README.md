@@ -45,7 +45,20 @@ Webhook の Secret が未登録のジャンルは、投稿をスキップして�
   - 一部のジャンルの投稿が失敗した実行でも、投稿済みの記事の履歴は保存します。ドライランでは保存しません
   - キャッシュが削除された場合（7 日間未使用など）は、履歴なしとして動作を継続します
 
-### ローカル
+### ローカル（Docker・推奨）
+PC に Python や uv を入れずに、コンテナの中で動かせます（Docker Desktop などが必要。詳細は [docs/SETUP.md](docs/SETUP.md#5-a-docker-で動かす推奨)）。
+
+```bash
+cp .env.example .env                                     # GEMINI_API_KEY と Webhook URL を記入
+docker compose build                                     # 初回と、依存パッケージを変えたときだけ
+docker compose run --rm app                              # ドライラン
+docker compose run --rm app uv run python -m briefbot    # 実際に投稿
+docker compose run --rm app uv run pytest                # テスト（ruff / mypy も同じ形で実行できる）
+```
+
+リポジトリのフォルダをコンテナにマウントしているので、コードや設定の編集はそのまま反映されます。
+
+### ローカル（uv を PC に入れる場合）
 ```bash
 uv sync
 cp .env.example .env                      # GEMINI_API_KEY と Webhook URL を記入
