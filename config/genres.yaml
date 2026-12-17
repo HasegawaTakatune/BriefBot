@@ -9,7 +9,7 @@ genres:
 
   - id: lang-framework
     name: 言語・フレームワーク
-    description: プログラミング言語・フレームワーク・ランタイムのリリースや動向
+    description: プログラミング言語・フレームワーク・ランタイム・ゲームエンジン・OS（Linux）・開発ボード（Raspberry Pi）など、開発に使う技術のリリースや動向（ゲーム開発の情報を含む）
     webhook_env: DISCORD_WEBHOOK_LANG_FRAMEWORK
 
   - id: economy

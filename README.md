@@ -68,7 +68,7 @@ uv run python -m briefbot                 # 実際に投稿し、.briefbot/histo
 | `settings.yaml` | 収集ウィンドウ、Gemini のモデル・バッチサイズ・呼び出し間隔、選定条件（閾値・上限）、通知履歴のパスと保持時間 |
 | `genres.yaml` | 4 ジャンルの定義、Webhook URL の環境変数名、ジャンル別の選定条件の上書き |
 | `feeds.yaml` | 収集するフィード（固定ジャンル または `auto`＝Gemini がジャンルを判定） |
-| `topics.yaml` | 追跡する言語・フレームワーク（キーワード・公式フィード・GitHub リポジトリ） |
+| `topics.yaml` | 追跡する言語・フレームワーク・ゲームエンジン・OS など（キーワード・公式フィード・GitHub リポジトリ） |
 
 ### 追跡する言語・フレームワークを変更する
 `config/topics.yaml` を編集して main にコミットするだけで、次回実行から反映されます。

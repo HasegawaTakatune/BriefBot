@@ -75,3 +75,51 @@ topics:
     feeds: ["https://go.dev/blog/feed.atom"]
     zenn: go
     qiita: go
+
+  # Unity は GitHub で本体を公開していないため、公式ブログのみ追う
+  - name: Unity
+    keywords: [Unity, Unity 6, Unity Editor, URP, HDRP, DOTS]
+    feeds: ["https://unity.com/blog/rss"]
+    zenn: unity
+    qiita: unity
+
+  # dotnet/runtime の Releases はプレビュー版が多くノイズになるため、公式ブログ（.NET Blog）のみ追う
+  - name: C#
+    keywords: ["C#", .NET, ASP.NET Core, Roslyn, NuGet, Visual Studio]
+    feeds: ["https://devblogs.microsoft.com/dotnet/feed/"]
+    zenn: csharp
+    qiita: csharp
+
+  - name: C++
+    keywords: ["C++", "C++26", ISO C++, WG21, STL]
+    feeds: ["https://isocpp.org/blog/rss"]
+    zenn: cpp
+    qiita: cpp
+
+  # C 言語は公式ブログがないため、Clang を開発する LLVM の公式ブログを追う（GCC は RSS なし）
+  - name: C
+    keywords: [C言語, C23, C2y, WG14, GCC, Clang, LLVM]
+    feeds: ["https://blog.llvm.org/index.xml"]
+    zenn: c
+    qiita: c
+
+  # Linux のカーネル・ディストリビューション・ドライバの動向は Phoronix で追う
+  # （LWN.net は有料会員限定の記事が多く、リンク先で内容を確認できないため使わない）
+  - name: Linux
+    keywords: [Linux, Linux カーネル, Ubuntu, Debian, Fedora, systemd]
+    feeds: ["https://www.phoronix.com/rss.php"]
+    zenn: linux
+    qiita: linux
+
+  - name: Raspberry Pi
+    keywords: [Raspberry Pi, ラズパイ, Raspberry Pi OS, Raspberry Pi Pico, RP2350]
+    feeds: ["https://www.raspberrypi.com/news/feed/"]
+    zenn: raspberrypi
+    qiita: raspberrypi
+
+  # ゲーム開発全般（ゲームエンジン・開発ツール・開発者向けの業界動向）。ゲーム作品の紹介・レビューは対象外
+  - name: ゲーム開発
+    keywords: [ゲーム開発, ゲームエンジン, Unreal Engine, Godot, GDC, CEDEC]
+    feeds: ["https://www.gamedeveloper.com/rss.xml", "https://godotengine.org/rss.xml"]
+    zenn: gamedev
+    qiita: gamedev
