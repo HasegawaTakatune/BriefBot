@@ -23,7 +23,8 @@ BriefBot
 - Gemini API（無料枠範囲内）でニュースの重要度付け・重複排除・要約作成する
 - Discord Webhookにてジャンルごとのチャンネルにコメントする
 - 総合サイトの記事はGeminiがジャンルを判定して振り分ける
-- 追跡する言語・フレームワーク（現在: Laravel、Python、TypeScript、Vue、Nuxt、PHP、Rust、JavaScript、Next.js、Go）は設定ファイルで簡単に変更できる
+- 追跡する技術（現在: Laravel、Python、TypeScript、Vue、Nuxt、PHP、Rust、JavaScript、Next.js、Go、Unity、C#、C++、C、Linux、Raspberry Pi、ゲーム開発）は設定ファイルで簡単に変更できる
+- ゲーム開発（ゲームエンジン・開発ツール・開発者向けの業界動向）の情報は「言語・フレームワーク」ジャンルで収集する。ゲーム作品の紹介・レビューはエンタメとして収集しない
 - Anthropic・OpenAI・Google などの AI 企業の公式発表を「IT・ITエンジニア・脆弱性」ジャンルで収集する
 - 追跡対象以外でも、注目度の高い新しい言語・フレームワークの話題は拾う
 

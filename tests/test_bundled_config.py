@@ -67,6 +67,25 @@ EXPECTED_TOPICS: list[tuple[str, list[str], str | None, str, str]] = [
     ),
     ("Next.js", ["https://nextjs.org/feed.xml"], None, "nextjs", "next.js"),
     ("Go", ["https://go.dev/blog/feed.atom"], None, "go", "go"),
+    ("Unity", ["https://unity.com/blog/rss"], None, "unity", "unity"),
+    ("C#", ["https://devblogs.microsoft.com/dotnet/feed/"], None, "csharp", "csharp"),
+    ("C++", ["https://isocpp.org/blog/rss"], None, "cpp", "cpp"),
+    ("C", ["https://blog.llvm.org/index.xml"], None, "c", "c"),
+    ("Linux", ["https://www.phoronix.com/rss.php"], None, "linux", "linux"),
+    (
+        "Raspberry Pi",
+        ["https://www.raspberrypi.com/news/feed/"],
+        None,
+        "raspberrypi",
+        "raspberrypi",
+    ),
+    (
+        "ゲーム開発",
+        ["https://www.gamedeveloper.com/rss.xml", "https://godotengine.org/rss.xml"],
+        None,
+        "gamedev",
+        "gamedev",
+    ),
 ]
 
 

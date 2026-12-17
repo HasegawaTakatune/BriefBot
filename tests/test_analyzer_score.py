@@ -124,6 +124,7 @@ class TestScoreRequest:
         assert "Paused" not in prompt  # 無効な追跡対象は含めない
         assert "excluded" in prompt
         assert "エンタメ" in prompt and "芸能" in prompt
+        assert "ゲーム開発" in prompt  # ゲーム開発の記事はエンタメとして除外しない
         assert "sufficient" in prompt
         assert "重要度" in prompt
 
