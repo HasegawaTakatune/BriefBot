@@ -7,7 +7,7 @@
 # - claude: app に Claude Code と git を加えた、AI 開発用
 
 # ==========================================================================================
-FROM python:3.12-slim AS app
+FROM python:3.15-slim AS app
 # Python のマイナーバージョンは .python-version / pyproject.toml の requires-python（3.12）と揃える
 
 # uv はバージョンを固定する（Dependabot の docker 更新で上がる）
