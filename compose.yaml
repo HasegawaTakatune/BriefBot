@@ -1,10 +1,14 @@
-# ローカル開発用。例:
+# ローカル開発用。使い方は docs/SETUP.md の「5-A. Docker で動かす」を参照。例:
 #   docker compose build
-#   docker compose run --rm app uv run pytest
-#   docker compose run --rm app            # ドライラン
+#   docker compose run --rm app uv run pytest   # テスト
+#   docker compose run --rm app                 # ドライラン
+#   docker compose run --rm claude              # コンテナ内で Claude Code を起動
 services:
+  # BriefBot の実行・テスト用
   app:
-    build: .
+    build:
+      context: .
+      target: app
     image: briefbot-dev
     # ソースをマウントするので、編集はイメージを作り直さずに反映される
     # （仮想環境はイメージ内の /opt/venv にあり、マウントの影響を受けない）
@@ -13,3 +17,22 @@ services:
     env_file:
       - path: .env
         required: false # .env がなくてもテスト・Lint は動かせる
+
+  # Claude Code 入りの AI 開発用（app と同じ Python 環境 + Claude Code + git）
+  claude:
+    build:
+      context: .
+      target: claude
+    image: briefbot-claude
+    volumes:
+      - .:/app
+      # ログイン情報・設定を保存し、コンテナを作り直してもログインし直さなくて済むようにする
+      - claude-config:/home/dev/.claude
+    env_file:
+      - path: .env
+        required: false
+    stdin_open: true
+    tty: true
+
+volumes:
+  claude-config:

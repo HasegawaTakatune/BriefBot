@@ -145,8 +145,32 @@ Python 3.12・uv・依存パッケージはすべてコンテナの中に入る�
    - リポジトリのフォルダをコンテナの `/app` にマウントしているので、コードや `config/` の編集はイメージを作り直さずに反映されます
    - 仮想環境はコンテナ内の `/opt/venv` にあり、PC 側に `.venv` は作られません
    - `pyproject.toml` / `uv.lock` を変えたら `docker compose build` をやり直してください
-   - 不要になったら `docker compose down --rmi local` でイメージごと削除できます
-   - Linux ではコンテナが root で動くため、`.briefbot/` などコンテナが作ったファイルが root 所有になります。気になる場合は `sudo chown -R "$USER" .` で戻してください
+   - 不要になったら `docker compose down --rmi local` でイメージごと削除できます（Claude のログイン情報も消す場合は `-v` を付ける）
+   - コンテナは一般ユーザー `dev`（UID 1000）で動きます。Linux でログインユーザーの UID が 1000 以外（`id -u` で確認）の場合、
+     コンテナからリポジトリに書き込めないことがあります。その場合は `sudo chmod -R a+rwX .` などで書き込みを許可してください
+
+#### Claude Code をコンテナの中で使う（任意）
+
+`claude` サービスは、`app` と同じ Python 環境に Claude Code と git を加えたコンテナです。
+Claude Code 自体も PC に入れずに使え、Claude が触れるのはコンテナ内とマウントしたリポジトリだけになります。
+
+1. 起動する（初回は `docker compose build` を先に実行）
+   ```bash
+   docker compose run --rm claude                                         # 通常の起動
+   docker compose run --rm claude claude --dangerously-skip-permissions   # 確認なしで実行させる場合
+   ```
+2. 初回だけログインする
+   - 起動後の案内に従ってログイン方法を選び、表示された URL を PC のブラウザで開いて認証し、表示されたコードをコンテナに貼り付けます
+   - ログイン情報と設定は Docker ボリューム `claude-config` に保存されるため、次回からはログイン不要です
+   - API キーで使う場合は、`.env` に `ANTHROPIC_API_KEY=...` を追記します（API の従量課金になります。サブスクリプションでログインする場合は書かないでください）
+3. コンテナの中では、テストなどを `uv run pytest` のようにそのまま実行できます（`docker compose run` は不要）
+
+> **注意**
+> - `.env`（Gemini の API キー・Webhook URL）もマウントされるため、Claude から読める状態です。
+>   `--dangerously-skip-permissions` で動かすときは、Claude が `python -m briefbot`（ドライランなし）を実行すると実際に Discord に投稿される点に注意してください
+> - コミットはコンテナ内でもできますが、git のユーザー名・メールアドレスが未設定です。
+>   **コミット・プッシュは PC 側で行う**のがおすすめです（コンテナには GitHub の認証情報を入れていません）
+> - Claude Code の自動更新は無効にしています。新しいバージョンにするときは `docker compose build --no-cache claude` でイメージを作り直してください
 
 ### 5-B. PC に uv を入れて動かす
 

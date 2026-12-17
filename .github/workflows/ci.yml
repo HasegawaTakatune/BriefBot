@@ -47,8 +47,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Build image
+      - name: Build images (app / claude)
         run: docker compose build
 
       - name: Test in container (pytest)
         run: docker compose run --rm -T app uv run --frozen pytest
+
+      - name: Claude Code runs in container
+        run: docker compose run --rm -T claude claude --version

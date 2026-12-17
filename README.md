@@ -54,9 +54,11 @@ docker compose build                                     # 初回と、依存パ
 docker compose run --rm app                              # ドライラン
 docker compose run --rm app uv run python -m briefbot    # 実際に投稿
 docker compose run --rm app uv run pytest                # テスト（ruff / mypy も同じ形で実行できる）
+docker compose run --rm claude                           # コンテナ内で Claude Code を起動（初回はログイン）
 ```
 
 リポジトリのフォルダをコンテナにマウントしているので、コードや設定の編集はそのまま反映されます。
+Claude Code もコンテナに入っているため、PC に入れずに使えます（ログイン方法・注意点は [docs/SETUP.md](docs/SETUP.md#claude-code-をコンテナの中で使う任意)）。
 
 ### ローカル（uv を PC に入れる場合）
 ```bash
