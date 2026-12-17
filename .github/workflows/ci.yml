@@ -50,8 +50,10 @@ jobs:
       - name: Build images (app / claude)
         run: docker compose build
 
+      # ランナーの UID（1001）はコンテナの dev（1000）と異なり、マウント先に書き込めないため
+      # pytest のキャッシュは使わない
       - name: Test in container (pytest)
-        run: docker compose run --rm -T app uv run --frozen pytest
+        run: docker compose run --rm -T app uv run --frozen pytest -p no:cacheprovider
 
       - name: Claude Code runs in container
         run: docker compose run --rm -T claude claude --version
