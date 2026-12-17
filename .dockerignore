@@ -1,0 +1,14 @@
+# イメージに入れないもの（秘密情報・ホスト固有の環境・キャッシュ）
+.git
+.env
+.env.*
+!.env.example
+.venv/
+.briefbot/
+**/__pycache__/
+**/*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.idea/
+.vscode/

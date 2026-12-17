@@ -39,3 +39,28 @@ jobs:
 
       - name: Test (pytest)
         run: uv run pytest
+
+  # Docker の開発環境（Dockerfile / compose.yaml）が壊れていないことを確認する
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build images (app / claude)
+        run: docker compose build
+
+      # ランナーの UID（1001）はコンテナの dev（1000）と異なり、マウント先に書き込めないため
+      # pytest のキャッシュは使わない
+      - name: Test in container (pytest)
+        run: docker compose run --rm -T app uv run --frozen pytest -p no:cacheprovider
+
+      - name: Claude Code runs in container
+        run: docker compose run --rm -T claude claude --version
+
+      - name: Git / GitHub CLI work in container
+        run: |
+          docker compose run --rm -T claude bash -c '
+            git --version && gh --version &&
+            git config --get-all credential.https://github.com.helper | grep -q "gh auth git-credential" &&
+            git status --short > /dev/null'

@@ -9,7 +9,7 @@ BriefBot を動かすために、人の手で行う必要がある最低限の�
 | 2 | Discord チャンネルと Webhook の作成 | Discord サーバーの管理権限 |
 | 3 | GitHub Secrets の登録 | リポジトリの管理権限 |
 | 4 | 動作確認（ドライラン → 本番） | — |
-| 5 | （任意）ローカル実行の準備 | Python 3.12 / uv |
+| 5 | （任意）ローカル実行の準備 | Docker（推奨）または uv |
 
 ---
 
@@ -124,9 +124,91 @@ GitHub Actions のキャッシュで実行間に引き継ぎます。**人が行
 
 ## 5. （任意）ローカル実行の準備
 
+PC に Python や uv を入れずに済む **Docker（5-A、推奨）** と、PC に uv を入れる **5-B** のどちらかで準備します。
+どちらの場合も、先にリポジトリ直下で `.env.example` をコピーして `.env` を作り、手順 1・2 の値を記入します（`.env` はコミットされません）。
+
+### 5-A. Docker で動かす（推奨）
+
+Python 3.12・uv・依存パッケージはすべてコンテナの中に入るため、PC の環境を汚さず、PC ごとの差も出ません。
+
+1. [Docker Desktop](https://docs.docker.com/get-started/get-docker/)（Windows / Mac）または Docker Engine + Compose プラグイン（Linux）をインストール
+2. リポジトリ直下で以下を実行
+   ```bash
+   docker compose build                                           # 初回と、依存パッケージを変えたときだけ
+   docker compose run --rm app                                    # ドライラン（Discord に投稿しない）
+   docker compose run --rm app uv run python -m briefbot          # 実際に投稿
+   docker compose run --rm app uv run pytest                      # テスト
+   docker compose run --rm app uv run ruff check .                # Lint
+   docker compose run --rm app uv run ruff format .               # Format
+   docker compose run --rm app uv run mypy src                    # 型チェック
+   ```
+   - リポジトリのフォルダをコンテナの `/app` にマウントしているので、コードや `config/` の編集はイメージを作り直さずに反映されます
+   - 仮想環境はコンテナ内の `/opt/venv` にあり、PC 側に `.venv` は作られません
+   - `pyproject.toml` / `uv.lock` を変えたら `docker compose build` をやり直してください
+   - 不要になったら `docker compose down --rmi local` でイメージごと削除できます（Claude・GitHub のログイン情報も消す場合は `-v` を付ける）
+   - コンテナは一般ユーザー `dev`（UID 1000）で動きます。Linux でログインユーザーの UID が 1000 以外（`id -u` で確認）の場合、
+     コンテナからリポジトリに書き込めないことがあります。その場合は `sudo chmod -R a+rwX .` などで書き込みを許可してください
+
+#### Claude Code をコンテナの中で使う（任意）
+
+`claude` サービスは、`app` と同じ Python 環境に Claude Code・git・GitHub CLI（`gh`）を加えたコンテナです。
+Claude Code も PC に入れずに使え、**Issue の確認 → ブランチ作成 → 実装・テスト → コミット・プッシュ → PR 作成**までを
+コンテナの中で完結できます（Issue 駆動開発）。
+
+**初回だけ行う設定**（設定は Docker ボリュームに保存されるため、2 回目以降は不要です）
+
+1. イメージを作る
+   ```bash
+   docker compose build
+   ```
+2. コンテナのシェルに入り、GitHub へのログインと git のユーザー設定を行う
+   ```bash
+   docker compose run --rm claude bash
+
+   # ここからコンテナ内
+   gh auth login        # GitHub.com → HTTPS → 「Login with a web browser」を選ぶ
+                        # 表示された 8 桁のコードを控え、表示された URL を PC のブラウザで開いて入力する
+   git config --global user.name  "GitHub のユーザー名"
+   git config --global user.email "GitHub に登録したメールアドレス（または noreply アドレス）"
+   gh auth status       # ログインできたか確認
+   exit
+   ```
+   - `gh auth login` の途中で「Authenticate Git with your GitHub credentials?」と聞かれたら Yes で構いません
+     （イメージ側でも、github.com へのプッシュに gh のログイン情報を使うよう設定済みです）
+   - GitHub のログイン情報と git の設定は Docker ボリューム `dev-config` に保存されます
+3. Claude Code を起動してログインする
+   ```bash
+   docker compose run --rm claude
+   ```
+   - 起動後の案内に従ってログイン方法を選び、表示された URL を PC のブラウザで開いて認証し、表示されたコードをコンテナに貼り付けます
+   - Claude のログイン情報と設定は Docker ボリューム `claude-config` に保存されます
+   - API キーで使う場合は、`.env` に `ANTHROPIC_API_KEY=...` を追記します（API の従量課金になります。サブスクリプションでログインする場合は書かないでください）
+
+**普段の使い方**
+
+```bash
+docker compose run --rm claude                                         # 通常の起動
+docker compose run --rm claude claude --dangerously-skip-permissions   # 確認なしで実行させる場合
+docker compose run --rm claude bash                                    # 自分でコマンドを打つ場合
+```
+
+起動したら、たとえば「Issue #20 を対応して PR を作って」のように頼めます。
+Claude はコンテナ内で `gh issue view` / `git` / `uv run pytest` / `gh pr create` などを使って作業します。
+自分でコンテナのシェルに入った場合も、`gh issue list`・`git push`・`uv run pytest` などをそのまま実行できます（`docker compose run` は不要）。
+
+> **注意**
+> - コンテナ内の Claude は、ログインした GitHub アカウントの権限でプッシュ・Issue / PR の操作ができます。
+>   `--dangerously-skip-permissions` で動かすときは、確認なしでプッシュや PR 作成まで行える点に注意してください
+> - `.env`（Gemini の API キー・Webhook URL）もマウントされるため、Claude から読める状態です。
+>   確認なしで動かしているときに Claude が `python -m briefbot`（ドライランなし）を実行すると、実際に Discord に投稿されます
+> - リポジトリの `.git` は PC とコンテナで共有しています。PC 側の git とコンテナ側の git を同時に操作しないでください
+> - Claude Code の自動更新は無効にしています。新しいバージョンにするときは `docker compose build --no-cache claude` でイメージを作り直してください
+>   （ログイン情報はボリュームにあるため消えません）
+
+### 5-B. PC に uv を入れて動かす
+
 1. [uv をインストール](https://docs.astral.sh/uv/getting-started/installation/)
-2. リポジトリ直下で `.env.example` をコピーして `.env` を作り、手順 1・2 の値を記入（`.env` はコミットされません）
-3. 以下を実行
+2. 以下を実行
    ```bash
    uv sync
    uv run python -m briefbot --dry-run   # Discord に投稿せず内容を確認
@@ -157,7 +239,7 @@ GitHub Actions のキャッシュで実行間に引き継ぎます。**人が行
 
 | ワークフロー / 設定 | タイミング | 内容 | 人が行うこと |
 |---|---|---|---|
-| Dependabot（`.github/dependabot.yml`） | 毎週月曜 9:00 / 脆弱性の公開時 | Python パッケージと GitHub Actions の更新 PR を作成 | CI が緑なら PR をマージ |
+| Dependabot（`.github/dependabot.yml`） | 毎週月曜 9:00 / 脆弱性の公開時 | Python パッケージ・GitHub Actions・Docker イメージ（ベースイメージと uv）の更新 PR を作成 | CI が緑なら PR をマージ |
 | `security`（`.github/workflows/security.yml`） | 毎週月曜 9:00 | pip-audit で依存パッケージの既知の脆弱性を確認、Python 3.12 のサポート期限を確認 | 失敗メールが来たら Dependabot の PR をマージ、または該当パッケージを更新 |
 | CodeQL（GitHub の Code scanning） | push / PR / 毎週 | 自分たちのコードの脆弱性を静的解析 | 「Security」タブにアラートが出たら確認 |
 | `keepalive`（`.github/workflows/keepalive.yml`） | 毎月 1 日 9:00 | 定期実行が 60 日で無効になるのを防ぐため、ワークフローを有効化し直す | なし |
