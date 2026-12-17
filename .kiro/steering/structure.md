@@ -19,7 +19,7 @@ BriefBot/
 ├── tests/                # pytest（src と同じ構成でミラー）
 │   └── fixtures/         # テスト用 RSS・API レスポンス
 ├── Dockerfile            # ローカル開発・実行用イメージ
-├── compose.yaml          # ローカル開発用（app: 実行・テスト / claude: Claude Code 入り）
+├── compose.yaml          # ローカル開発用（app: 実行・テスト / claude: Claude Code・git・gh 入り）
 ├── pyproject.toml
 └── .env.example
 ```

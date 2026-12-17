@@ -50,20 +50,38 @@ FROM app AS claude
 
 USER root
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-# - git: Claude Code が差分・履歴を見るため
+# Issue 駆動開発（Issue の確認・コミット・プッシュ・PR 作成）をコンテナ内で完結させるための道具
+# - git: 差分・履歴・コミット・プッシュ
+# - gh（GitHub CLI）: Issue / PR の操作と、git の HTTPS プッシュ時の認証（公式 apt リポジトリから入れる）
 # - safe.directory: Windows / Mac からマウントしたフォルダは所有者が dev と異なり、
 #   git が「dubious ownership」で拒否するため許可しておく
+# - credential helper: github.com へのプッシュで gh のログイン情報を使う
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl git \
+    && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+        -o /usr/share/keyrings/githubcli-archive-keyring.gpg \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+        > /etc/apt/sources.list.d/github-cli.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends gh \
     && rm -rf /var/lib/apt/lists/* \
-    && git config --system --add safe.directory /app
+    && git config --system --add safe.directory /app \
+    && git config --system credential.https://github.com.helper "" \
+    && git config --system --add credential.https://github.com.helper "!gh auth git-credential"
 
 USER dev
-# - CLAUDE_CONFIG_DIR: ログイン情報・設定をすべてこのフォルダに置く（compose.yaml でボリュームに保存する）
+# - CLAUDE_CONFIG_DIR: Claude のログイン情報・設定をすべてこのフォルダに置く（compose.yaml でボリュームに保存する）
+# - GIT_CONFIG_GLOBAL: git のユーザー名・メールアドレス（git config --global）の保存先。
+#   gh のログイン情報（~/.config/gh）と同じく ~/.config に置き、compose.yaml でボリュームに保存する
 # - DISABLE_AUTOUPDATER: 更新はイメージの作り直しで行う（コンテナ内の自動更新は次回起動時に消えるため）
 ENV CLAUDE_CONFIG_DIR=/home/dev/.claude \
+    GIT_CONFIG_GLOBAL=/home/dev/.config/git/config \
     DISABLE_AUTOUPDATER=1 \
     PATH="/home/dev/.local/bin:${PATH}"
+
+# ボリュームの初期の所有者を dev にするため、マウント先のフォルダを先に作っておく
+RUN mkdir -p /home/dev/.config/gh /home/dev/.config/git \
+    && touch "${GIT_CONFIG_GLOBAL}"
 
 # Claude Code のバージョン（stable / latest / 1.2.3 の形式）。
 # 更新するときは `docker compose build --no-cache claude` で作り直す

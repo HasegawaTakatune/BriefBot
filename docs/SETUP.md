@@ -145,32 +145,65 @@ Python 3.12・uv・依存パッケージはすべてコンテナの中に入る�
    - リポジトリのフォルダをコンテナの `/app` にマウントしているので、コードや `config/` の編集はイメージを作り直さずに反映されます
    - 仮想環境はコンテナ内の `/opt/venv` にあり、PC 側に `.venv` は作られません
    - `pyproject.toml` / `uv.lock` を変えたら `docker compose build` をやり直してください
-   - 不要になったら `docker compose down --rmi local` でイメージごと削除できます（Claude のログイン情報も消す場合は `-v` を付ける）
+   - 不要になったら `docker compose down --rmi local` でイメージごと削除できます（Claude・GitHub のログイン情報も消す場合は `-v` を付ける）
    - コンテナは一般ユーザー `dev`（UID 1000）で動きます。Linux でログインユーザーの UID が 1000 以外（`id -u` で確認）の場合、
      コンテナからリポジトリに書き込めないことがあります。その場合は `sudo chmod -R a+rwX .` などで書き込みを許可してください
 
 #### Claude Code をコンテナの中で使う（任意）
 
-`claude` サービスは、`app` と同じ Python 環境に Claude Code と git を加えたコンテナです。
-Claude Code 自体も PC に入れずに使え、Claude が触れるのはコンテナ内とマウントしたリポジトリだけになります。
+`claude` サービスは、`app` と同じ Python 環境に Claude Code・git・GitHub CLI（`gh`）を加えたコンテナです。
+Claude Code も PC に入れずに使え、**Issue の確認 → ブランチ作成 → 実装・テスト → コミット・プッシュ → PR 作成**までを
+コンテナの中で完結できます（Issue 駆動開発）。
 
-1. 起動する（初回は `docker compose build` を先に実行）
+**初回だけ行う設定**（設定は Docker ボリュームに保存されるため、2 回目以降は不要です）
+
+1. イメージを作る
    ```bash
-   docker compose run --rm claude                                         # 通常の起動
-   docker compose run --rm claude claude --dangerously-skip-permissions   # 確認なしで実行させる場合
+   docker compose build
    ```
-2. 初回だけログインする
+2. コンテナのシェルに入り、GitHub へのログインと git のユーザー設定を行う
+   ```bash
+   docker compose run --rm claude bash
+
+   # ここからコンテナ内
+   gh auth login        # GitHub.com → HTTPS → 「Login with a web browser」を選ぶ
+                        # 表示された 8 桁のコードを控え、表示された URL を PC のブラウザで開いて入力する
+   git config --global user.name  "GitHub のユーザー名"
+   git config --global user.email "GitHub に登録したメールアドレス（または noreply アドレス）"
+   gh auth status       # ログインできたか確認
+   exit
+   ```
+   - `gh auth login` の途中で「Authenticate Git with your GitHub credentials?」と聞かれたら Yes で構いません
+     （イメージ側でも、github.com へのプッシュに gh のログイン情報を使うよう設定済みです）
+   - GitHub のログイン情報と git の設定は Docker ボリューム `dev-config` に保存されます
+3. Claude Code を起動してログインする
+   ```bash
+   docker compose run --rm claude
+   ```
    - 起動後の案内に従ってログイン方法を選び、表示された URL を PC のブラウザで開いて認証し、表示されたコードをコンテナに貼り付けます
-   - ログイン情報と設定は Docker ボリューム `claude-config` に保存されるため、次回からはログイン不要です
+   - Claude のログイン情報と設定は Docker ボリューム `claude-config` に保存されます
    - API キーで使う場合は、`.env` に `ANTHROPIC_API_KEY=...` を追記します（API の従量課金になります。サブスクリプションでログインする場合は書かないでください）
-3. コンテナの中では、テストなどを `uv run pytest` のようにそのまま実行できます（`docker compose run` は不要）
+
+**普段の使い方**
+
+```bash
+docker compose run --rm claude                                         # 通常の起動
+docker compose run --rm claude claude --dangerously-skip-permissions   # 確認なしで実行させる場合
+docker compose run --rm claude bash                                    # 自分でコマンドを打つ場合
+```
+
+起動したら、たとえば「Issue #20 を対応して PR を作って」のように頼めます。
+Claude はコンテナ内で `gh issue view` / `git` / `uv run pytest` / `gh pr create` などを使って作業します。
+自分でコンテナのシェルに入った場合も、`gh issue list`・`git push`・`uv run pytest` などをそのまま実行できます（`docker compose run` は不要）。
 
 > **注意**
+> - コンテナ内の Claude は、ログインした GitHub アカウントの権限でプッシュ・Issue / PR の操作ができます。
+>   `--dangerously-skip-permissions` で動かすときは、確認なしでプッシュや PR 作成まで行える点に注意してください
 > - `.env`（Gemini の API キー・Webhook URL）もマウントされるため、Claude から読める状態です。
->   `--dangerously-skip-permissions` で動かすときは、Claude が `python -m briefbot`（ドライランなし）を実行すると実際に Discord に投稿される点に注意してください
-> - コミットはコンテナ内でもできますが、git のユーザー名・メールアドレスが未設定です。
->   **コミット・プッシュは PC 側で行う**のがおすすめです（コンテナには GitHub の認証情報を入れていません）
+>   確認なしで動かしているときに Claude が `python -m briefbot`（ドライランなし）を実行すると、実際に Discord に投稿されます
+> - リポジトリの `.git` は PC とコンテナで共有しています。PC 側の git とコンテナ側の git を同時に操作しないでください
 > - Claude Code の自動更新は無効にしています。新しいバージョンにするときは `docker compose build --no-cache claude` でイメージを作り直してください
+>   （ログイン情報はボリュームにあるため消えません）
 
 ### 5-B. PC に uv を入れて動かす
 

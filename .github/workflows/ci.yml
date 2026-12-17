@@ -57,3 +57,10 @@ jobs:
 
       - name: Claude Code runs in container
         run: docker compose run --rm -T claude claude --version
+
+      - name: Git / GitHub CLI work in container
+        run: |
+          docker compose run --rm -T claude bash -c '
+            git --version && gh --version &&
+            git config --get-all credential.https://github.com.helper | grep -q "gh auth git-credential" &&
+            git status --short > /dev/null'

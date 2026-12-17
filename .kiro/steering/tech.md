@@ -51,7 +51,7 @@ uv run mypy src            # 型チェック
 PC の環境を汚さないため、ローカルでは Docker（`Dockerfile` + `compose.yaml`）の利用を推奨する。
 上記コマンドは `docker compose run --rm app <コマンド>` の形でコンテナ内で実行できる（例: `docker compose run --rm app uv run pytest`）。
 - イメージ: `python:3.12-slim` + uv（バージョン固定）。仮想環境はソース外の `/opt/venv` に置き、ソースはバインドマウントする。一般ユーザー `dev`（UID 1000）で動かす
-- `compose.yaml` のサービス: `app`（実行・テスト用）と `claude`（app + Claude Code + git。ログイン情報は `claude-config` ボリュームに保存）
+- `compose.yaml` のサービス: `app`（実行・テスト用）と `claude`（app + Claude Code + git + gh。Issue 駆動開発をコンテナ内で完結できる。Claude のログイン情報は `claude-config`、gh のログイン情報と git の設定は `dev-config` ボリュームに保存）
 - GitHub Actions の定期実行は従来どおり uv を直接使う（Docker は使わない）。CI の `docker` ジョブでイメージのビルドとテストを確認する
 
 ## コーディング規約

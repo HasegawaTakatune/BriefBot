@@ -18,7 +18,7 @@ services:
       - path: .env
         required: false # .env がなくてもテスト・Lint は動かせる
 
-  # Claude Code 入りの AI 開発用（app と同じ Python 環境 + Claude Code + git）
+  # Claude Code 入りの AI 開発用（app と同じ Python 環境 + Claude Code + git + gh）
   claude:
     build:
       context: .
@@ -27,7 +27,8 @@ services:
     volumes:
       - .:/app
       # ログイン情報・設定を保存し、コンテナを作り直してもログインし直さなくて済むようにする
-      - claude-config:/home/dev/.claude
+      - claude-config:/home/dev/.claude # Claude Code
+      - dev-config:/home/dev/.config # gh のログイン情報と git のユーザー名・メールアドレス
     env_file:
       - path: .env
         required: false
@@ -36,3 +37,4 @@ services:
 
 volumes:
   claude-config:
+  dev-config:
