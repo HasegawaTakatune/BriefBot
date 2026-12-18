@@ -140,6 +140,6 @@
 
 - [x] 13. 処理できなかった記事があるジャンルの見出し注記
   - `RunReport` に `mark_incomplete` / `incomplete_genres` を追加し、`score`（最終的に失敗したバッチに含まれるジャンル。`auto` の記事があれば全ジャンル）と `digest`（失敗したジャンル）で記録する
-  - `Notifier.send` に `incomplete` 引数を追加し、見出しの末尾に「⚠️ Gemini の障害で一部の記事を処理できませんでした」を付ける（Discord・ドライランとも）
+  - `Notifier.send` に `incomplete` 引数を追加し、見出しの末尾に「⚠️ システムエラーのため一部の記事を取得できませんでした」を付ける（Discord・ドライランとも）
   - `pipeline` から `incomplete` を渡し、注記の有無（0 件・1 件以上）、影響ジャンルの判定をテスト
   - _Requirements: 8.8, 8.9, 9.2_

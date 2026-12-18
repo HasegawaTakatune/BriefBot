@@ -142,7 +142,7 @@ class GeminiClient:
         min_interval_seconds: float = 6.0,
         max_retries: int = 2,
         request_timeout_seconds: float = 120.0,
-        time_budget_seconds: float = 720.0,
+        time_budget_seconds: float = 900.0,
         retry_initial_wait: float = 15.0,
         retry_max_wait: float = DEFAULT_MAX_WAIT,
         client: Any = None,

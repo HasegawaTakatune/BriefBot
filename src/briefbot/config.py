@@ -57,14 +57,18 @@ class GeminiSettings(_ConfigModel):
     """
     temperature: float | None = Field(default=None, ge=0, le=2)
     """指定した場合のみ API に送る。Gemini 3.6 以降のモデルでは非推奨（無視される）。"""
-    batch_size: int = Field(default=100, ge=1)
+    batch_size: int = Field(default=25, ge=1)
+    """第 1 段（採点）で 1 回に送る記事数。
+
+    大きすぎると 1 回の応答に時間がかかり、`request_timeout_seconds` を超えてしまう。
+    """
     min_interval_seconds: float = Field(default=6, ge=0)
     max_retries: int = Field(default=2, ge=0)
     retry_initial_wait_seconds: float = Field(default=15, gt=0)
     """再試行までの最初の待機時間。以降は 2 倍ずつ延ばす（上限 60 秒）。"""
     request_timeout_seconds: float = Field(default=120, gt=0)
     """API 呼び出し 1 回あたりのタイムアウト（応答がないまま待ち続けないようにする）。"""
-    time_budget_seconds: float = Field(default=720, gt=0)
+    time_budget_seconds: float = Field(default=900, gt=0)
     """1 回の実行で Gemini 呼び出し（再試行・待機を含む）に使える合計時間。
 
     超えた場合は以降の呼び出し・再試行を行わず失敗として扱い、ジョブのタイムアウトを防ぐ。

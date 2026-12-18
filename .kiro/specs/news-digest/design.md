@@ -181,7 +181,7 @@ class GeminiClient(LlmClient): ...   # google-genai の Interactions API
 - 一時的エラー（429 / 5xx / タイムアウト）は `retry.py` の指数バックオフ（最大 2 回、`retry_initial_wait_seconds` の 15 秒 → 30 秒）で再試行（R9.1）。フォールバック先がある場合の回数は下記「モデルのフォールバック」に従う
 - 1 日あたりの利用上限（RPD）による 429 は当日中に回復しないため再試行せず、その実行の以降の呼び出しでそのモデルを使わない。フォールバック先がなければ失敗（`LlmQuotaExhausted`）とする。判定はメッセージの「per day」、または QuotaFailure の quotaId（`PerDay` を含む）
 - 1 回の呼び出しは `request_timeout_seconds`（初期値 120 秒）で打ち切る（SDK の既定は応答を無期限に待つため）
-- 最初の呼び出しから `time_budget_seconds`（初期値 720 秒）を過ぎたら、以降の呼び出し・再試行は行わず失敗（`LlmTimeBudgetExceeded`）とし、ジョブのタイムアウト（20 分）を防ぐ。待機後に時間が残らない再試行も行わない
+- 最初の呼び出しから `time_budget_seconds`（初期値 900 秒）を過ぎたら、以降の呼び出し・再試行は行わず失敗（`LlmTimeBudgetExceeded`）とし、ジョブのタイムアウト（20 分）を防ぐ。待機後に時間が残らない再試行も行わない
 - 呼び出し間に `min_interval_seconds`（初期値 6 秒）の待機を入れ、RPM 制限を超えないようにする（R5.2）
 
 **モデルのフォールバック**（R5.11, R9.6〜R9.11）
@@ -211,7 +211,7 @@ def score(articles: list[Article], ctx: AnalysisContext, llm: LlmClient, report:
 def digest(genre: Genre, candidates: list[ScoredArticle], ctx: AnalysisContext, llm: LlmClient, report: RunReport) -> list[DigestItem]: ...
 ```
 
-**第 1 段 score**（バッチサイズ初期値 100 件）（R5.1, R5.3〜R5.6, R5.10, R6.4）
+**第 1 段 score**（バッチサイズ初期値 25 件。大きくすると 1 回の応答が `request_timeout_seconds` を超えやすい）（R5.1, R5.3〜R5.6, R5.10, R6.4）
 - バッチ分け: バッチ数は `ceil(記事数 / batch_size)` とし、記事をフィードごとにまとめてから各バッチへ 1 件ずつ順に配る。
   収集順（フィード順 = ジャンル順）のまま区切ると、1 バッチの失敗で特定ジャンルの記事がまとめて失われるため。結果は入力の順に戻して返す
 - 入力: 各記事を短い ID（`a1`, `a2` …）・タイトル・本文概要・フィード名・固定ジャンル（あれば）で表現。**URL は渡さない**
@@ -284,8 +284,9 @@ class DryRunNotifier(Notifier): ...   # 標準出力に整形表示（R1.4）
 - 再試行後も失敗したジャンルは `report.error()` して他ジャンルを継続（R8.6）
 - 対象記事 0 件のジャンルには見出し（0 件）だけを投稿する（停止と区別するため。R8.8）
 - Gemini 分析の失敗で記事を処理できなかった可能性があるジャンル（`incomplete=True`）は、件数にかかわらず見出しの末尾に
-  ` ⚠️ Gemini の障害で一部の記事を処理できませんでした` を付ける（R8.9）。
-  例: `📰 2026-12-13 06:00 のニュース（0 件） ⚠️ Gemini の障害で一部の記事を処理できませんでした`
+  ` ⚠️ システムエラーのため一部の記事を取得できませんでした` を付ける（R8.9）。
+  例: `📰 2026-12-13 06:00 のニュース（0 件） ⚠️ システムエラーのため一部の記事を取得できませんでした`
+  内部構成（利用している外部サービス名など）を推測されないよう、注記では原因をぼかす。詳細は実行ログに残す
 - `pipeline` は `genre.id in report.incomplete_genres` を `incomplete` に渡す。`DryRunNotifier` も同じ見出しを表示する
 
 ### `report.py`
@@ -362,12 +363,12 @@ gemini:
     - gemini-3.5-flash-lite
   retries_before_fallback: 1     # 次のモデルがあるとき、切り替え前にそのモデルで再試行する回数
   # temperature: 0.2             # 任意。指定時のみ送る（Gemini 3.6 以降では非推奨・無視される）
-  batch_size: 100                # 無料枠の 1 日の回数制限（RPD）を考慮して大きめ
+  batch_size: 25                 # 応答が request_timeout_seconds（120 秒）に収まる件数（1 件あたり約 2 秒）
   min_interval_seconds: 6
   max_retries: 2
   retry_initial_wait_seconds: 15
   request_timeout_seconds: 120
-  time_budget_seconds: 720
+  time_budget_seconds: 900       # ジョブの上限（20 分）未満
   rescore_failed_batches: true   # 失敗した採点バッチを、全バッチの後に 1 回だけ再送する（R9.12）
   rescore_wait_seconds: 30       # 再送前の待機時間（秒）。合計時間（time_budget_seconds）に含まれる
 selection:                       # 全ジャンル共通の既定値

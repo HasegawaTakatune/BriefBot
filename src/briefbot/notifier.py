@@ -34,8 +34,12 @@ EMBED_FOOTER_LIMIT: Final = 256
 ELLIPSIS: Final = "…"
 IMPORTANCE_FIELD_NAME: Final = "重要度"
 HEADING_TEMPLATE: Final = "📰 {run_at:%Y-%m-%d %H:%M} のニュース（{count} 件）"
-INCOMPLETE_NOTE: Final = " ⚠️ Gemini の障害で一部の記事を処理できませんでした"
-"""Gemini 分析の失敗で記事を処理できなかったジャンルの見出しに付ける注記（R8.9）。"""
+INCOMPLETE_NOTE: Final = " ⚠️ システムエラーのため一部の記事を取得できませんでした"
+"""Gemini 分析の失敗で記事を処理できなかったジャンルの見出しに付ける注記（R8.9）。
+
+Discord に投稿する文面から内部構成（利用している外部サービス名など）を推測されないよう、
+原因はぼかして書く。詳細は実行ログに残す。
+"""
 
 
 def build_heading(run_at: datetime, count: int, *, incomplete: bool = False) -> str:
