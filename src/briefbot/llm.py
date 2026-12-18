@@ -174,7 +174,7 @@ class GeminiClient:
     @classmethod
     def from_settings(
         cls, settings: GeminiSettings, *, api_key: str, **kwargs: Any
-    ) -> "GeminiClient":
+    ) -> GeminiClient:
         return cls(
             api_key=api_key,
             model=settings.model,

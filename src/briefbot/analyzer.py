@@ -39,7 +39,7 @@ class AnalysisContext:
     rescore_wait_seconds: float = 30.0
 
     @classmethod
-    def from_config(cls, config: AppConfig) -> "AnalysisContext":
+    def from_config(cls, config: AppConfig) -> AnalysisContext:
         return cls(
             genres=tuple(config.genres),
             topics=tuple(t for t in config.topics if t.enabled),

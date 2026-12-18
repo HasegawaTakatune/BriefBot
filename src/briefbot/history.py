@@ -64,7 +64,7 @@ class NotificationHistory:
     @classmethod
     def load(
         cls, path: Path, now: datetime, retention_hours: int, report: RunReport
-    ) -> "NotificationHistory":
+    ) -> NotificationHistory:
         """履歴ファイルを読み込み、通知から `retention_hours` 時間を過ぎた項目を捨てる（R4.3）。
 
         ファイルがなければ空の履歴（初回・キャッシュ消失）。読み込めない・形式が違う場合は警告して
