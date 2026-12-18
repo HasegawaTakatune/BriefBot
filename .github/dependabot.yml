@@ -39,4 +39,9 @@ updates:
     groups:
       docker:
         patterns: ["*"]
+    # Python のマイナーバージョンは .python-version / pyproject.toml（3.14）と揃える必要があるため、
+    # ベースイメージだけを上げる PR は作らせない（上げるときは 3 か所を手動で同時に更新する）
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     open-pull-requests-limit: 5

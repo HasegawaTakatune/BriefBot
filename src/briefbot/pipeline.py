@@ -71,7 +71,7 @@ def _prepare(options: RunOptions, env: Mapping[str, str], report: RunReport) -> 
         return None
     try:
         tz = ZoneInfo(config.settings.timezone)
-    except (ZoneInfoNotFoundError, ValueError):
+    except ZoneInfoNotFoundError, ValueError:
         report.config_error(
             f"settings.yaml: timezone: '{config.settings.timezone}' は不明なタイムゾーンです"
         )

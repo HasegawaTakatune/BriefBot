@@ -41,8 +41,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Python 本体の脆弱性修正は、uv が実行のたびに 3.12 系の最新パッチ版を使うため自動で取り込まれる。
-      # ここでは 3.12 系自体のサポート（セキュリティ修正）期限が近づいていないかを確認する
+      # Python 本体の脆弱性修正は、uv が実行のたびに 3.14 系の最新パッチ版を使うため自動で取り込まれる。
+      # ここでは 3.14 系自体のサポート（セキュリティ修正）期限が近づいていないかを確認する
       - name: Check Python end-of-life
         run: |
           version="$(cat .python-version)"

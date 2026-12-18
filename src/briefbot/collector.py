@@ -54,7 +54,7 @@ class TimeWindow:
             raise ValueError("TimeWindow の start は end より前である必要があります")
 
     @classmethod
-    def ending_at(cls, end: datetime, hours: int) -> "TimeWindow":
+    def ending_at(cls, end: datetime, hours: int) -> TimeWindow:
         """`end` までの直近 `hours` 時間のウィンドウを作る。"""
         return cls(start=end - timedelta(hours=hours), end=end)
 

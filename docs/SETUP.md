@@ -129,7 +129,7 @@ PC に Python や uv を入れずに済む **Docker（5-A、推奨）** と、PC
 
 ### 5-A. Docker で動かす（推奨）
 
-Python 3.12・uv・依存パッケージはすべてコンテナの中に入るため、PC の環境を汚さず、PC ごとの差も出ません。
+Python 3.14・uv・依存パッケージはすべてコンテナの中に入るため、PC の環境を汚さず、PC ごとの差も出ません。
 
 1. [Docker Desktop](https://docs.docker.com/get-started/get-docker/)（Windows / Mac）または Docker Engine + Compose プラグイン（Linux）をインストール
 2. リポジトリ直下で以下を実行
@@ -240,10 +240,10 @@ Claude はコンテナ内で `gh issue view` / `git` / `uv run pytest` / `gh pr 
 | ワークフロー / 設定 | タイミング | 内容 | 人が行うこと |
 |---|---|---|---|
 | Dependabot（`.github/dependabot.yml`） | 毎週月曜 9:00 / 脆弱性の公開時 | Python パッケージ・GitHub Actions・Docker イメージ（ベースイメージと uv）の更新 PR を作成 | CI が緑なら PR をマージ |
-| `security`（`.github/workflows/security.yml`） | 毎週月曜 9:00 | pip-audit で依存パッケージの既知の脆弱性を確認、Python 3.12 のサポート期限を確認 | 失敗メールが来たら Dependabot の PR をマージ、または該当パッケージを更新 |
+| `security`（`.github/workflows/security.yml`） | 毎週月曜 9:00 | pip-audit で依存パッケージの既知の脆弱性を確認、Python 3.14 のサポート期限を確認 | 失敗メールが来たら Dependabot の PR をマージ、または該当パッケージを更新 |
 | CodeQL（GitHub の Code scanning） | push / PR / 毎週 | 自分たちのコードの脆弱性を静的解析 | 「Security」タブにアラートが出たら確認 |
 | `keepalive`（`.github/workflows/keepalive.yml`） | 毎月 1 日 9:00 | 定期実行が 60 日で無効になるのを防ぐため、ワークフローを有効化し直す | なし |
 
-- Python 本体の脆弱性修正は、uv が実行ごとに 3.12 系の最新パッチ版を使うため自動で反映されます
-- Python 3.12 のサポート終了が 180 日以内に近づくと `security` が警告を出します。そのときは `.python-version` と `pyproject.toml` の `requires-python` を新しいバージョンに更新してください
+- Python 本体の脆弱性修正は、uv が実行ごとに 3.14 系の最新パッチ版を使うため自動で反映されます
+- Python 3.14 のサポート終了が 180 日以内に近づくと `security` が警告を出します。そのときは `.python-version` と `pyproject.toml` の `requires-python` を新しいバージョンに更新してください
 - 定期実行が無効になってしまった場合は、「Actions」タブで該当ワークフローを開き「Enable workflow」を押してください

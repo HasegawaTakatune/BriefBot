@@ -3,12 +3,12 @@
 # 使い方は docs/SETUP.md の「5-A. Docker で動かす」を参照。
 #
 # ステージ（compose.yaml の target で選ぶ）
-# - app:    BriefBot の実行・テスト用（Python 3.12 + uv + 依存パッケージ）
+# - app:    BriefBot の実行・テスト用（Python 3.14 + uv + 依存パッケージ）
 # - claude: app に Claude Code と git を加えた、AI 開発用
 
 # ==========================================================================================
-FROM python:3.12-slim AS app
-# Python のマイナーバージョンは .python-version / pyproject.toml の requires-python（3.12）と揃える
+FROM python:3.14-slim AS app
+# Python のマイナーバージョンは .python-version / pyproject.toml の requires-python（3.14）と揃える
 
 # uv はバージョンを固定する（Dependabot の docker 更新で上がる）
 COPY --from=ghcr.io/astral-sh/uv:0.13.17 /uv /uvx /usr/local/bin/
