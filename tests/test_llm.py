@@ -171,7 +171,7 @@ class TestGeminiClientRequest:
     def test_settings_defaults_favor_free_tier_quota(self) -> None:
         settings = GeminiSettings()
 
-        assert settings.batch_size == 100
+        assert settings.batch_size == 25
         assert settings.max_retries == 2
         assert settings.retry_initial_wait_seconds == 15
         assert settings.fallback_models == ()

@@ -98,7 +98,7 @@ class TestBuildMessages:
         ]
 
     def test_incomplete_adds_note_to_heading(self) -> None:
-        note = " ⚠️ Gemini の障害で一部の記事を処理できませんでした"
+        note = " ⚠️ システムエラーのため一部の記事を取得できませんでした"
 
         empty = build_messages([], RUN_AT, incomplete=True)
         some = build_messages([_item(n) for n in range(1, 12)], RUN_AT, incomplete=True)
