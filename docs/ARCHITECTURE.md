@@ -179,9 +179,12 @@ docker compose run --rm app uv run mypy src              # 型チェック
 docker compose run --rm app uv run pytest                # テスト
 ```
 
-### 開発の進め方
+### 開発の進め方（決まり事）
 
 - 新機能は [CLAUDE.md](../CLAUDE.md) のスペック駆動開発（要件 → 設計 → タスク → 実装）で進め、各フェーズで承認を得る
 - 実装は `tasks.md` のタスク単位で 1 つずつ行う。要件・設計の変更が必要なら、先にスペック文書を更新する
 - 小さな修正・バグ修正はスペック不要。Issue ごとにブランチを切り、PR で CI が緑になってからマージする
 - 依存の更新は Dependabot の PR で行い、CI が緑ならマージする
+
+これらは GitHub の設定で強制していない運用上の決まり事です（[CICD.md](CICD.md) の「マージの基準」）。
+ブランチ名・コミットメッセージ・PR の書き方は [CONTRIBUTING.md](CONTRIBUTING.md) を参照してください。

@@ -48,10 +48,15 @@ BriefBot の継続的インテグレーション（CI）と、本番実行・保
 
 ランナーの UID（1001）とコンテナの `dev`（1000）が異なりマウント先に書き込めないため、コンテナ内のテストでは pytest のキャッシュを使いません。
 
-### マージの基準
+### マージの基準（決まり事）
 
-- PR は `check` と `docker` の両ジョブが成功してからマージします
-- 依存を変える PR（`pyproject.toml` / `uv.lock` / `.python-version`）では `security` ワークフローの `pip-audit` も実行されます
+次の基準は **運用上の決まり事** で、GitHub の設定では強制していません（`main` にブランチ保護はなく、ルールセット `main-rules` は無効のまま）。マージする人が守ります。
+
+- `main` へ直接 push せず、必ず PR を経由する
+- PR は `check` と `docker` の両ジョブが成功してからマージする
+- 依存を変える PR（`pyproject.toml` / `uv.lock` / `.python-version`）では、`security` ワークフローの `pip-audit` も成功していることを確認する
+
+ブランチ名・コミットメッセージなどの決まり事は [CONTRIBUTING.md](CONTRIBUTING.md) を参照してください。
 
 ---
 

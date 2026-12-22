@@ -227,4 +227,4 @@ Gemini の 2 段階の分析です。詳細は [3. Gemini API](#3-gemini-api) �
 | `config/feeds.yaml` | フィードの `name` / `url` / `genre`（固定ジャンル or `auto`）/ `enabled` |
 | `config/topics.yaml` | 追跡対象の `name` / `keywords` / `feeds` / `github` / `zenn` / `qiita` / `enabled` |
 
-設定は main にコミットすると次回の実行から反映されます。変更例は [SETUP.md](SETUP.md) を参照してください。
+全項目・既定値・制約は [CONFIG.md](CONFIG.md) を参照してください。設定は main にコミットすると次回の実行から反映されます。
