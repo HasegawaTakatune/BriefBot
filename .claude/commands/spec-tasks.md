@@ -6,7 +6,7 @@ argument-hint: <feature-name>
 対象: `.kiro/specs/$ARGUMENTS/`
 
 1. `approvals.design` が true か確認（false なら中止）
-2. `requirements.md` と `design.md` を読み、`.kiro/templates/tasks.md` に従い `tasks.md` を作成する
+2. `requirements.md` と `design.md` を読み、`.kiro/settings/templates/specs/tasks.md` に従い `tasks.md` を作成する
    - コーディング作業のみ（デプロイ・ユーザーテスト等は含めない）
    - テスト駆動で小さく積み上がる順序に並べる
    - 各タスクに `_Requirements: x.y_` を付与

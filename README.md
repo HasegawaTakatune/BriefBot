@@ -44,7 +44,7 @@ Kiro スタイルのスペック駆動開発を採用しています。詳細は
 ```
 .kiro/steering/   プロジェクト全体の前提（product / tech / structure）
 .kiro/specs/      機能ごとのスペック（requirements → design → tasks）
-.kiro/templates/  スペック文書テンプレート
+.kiro/settings/  Kiro の設定（スペック・steering 文書のテンプレート）
 .claude/commands/ Claude Code 用スラッシュコマンド（/spec-init など）
 ```
 
