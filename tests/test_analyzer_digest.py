@@ -4,7 +4,7 @@ import json
 import re
 from typing import Any
 
-from briefbot.analyzer import DigestResponse, digest
+from briefbot.analyzer import DigestGroup, DigestResponse, digest
 from briefbot.history import NotifiedDigest
 from briefbot.llm import FakeLlmClient, LlmError
 from briefbot.models import ScoredArticle
@@ -90,6 +90,27 @@ class TestDigestRequest:
         assert "推測" in prompt and "外部知識" in prompt
         assert "同じ出来事" in prompt
         assert "representative_id" in prompt
+
+    def test_prompt_requires_japanese_output_for_english_articles(self) -> None:
+        llm = FakeLlmClient([_respond()])
+
+        digest(GENRE, _candidates(), context(), llm, RunReport())
+
+        prompt = llm.prompts[0]
+        assert "## 出力言語のルール" in prompt
+        assert "翻訳" in prompt
+        assert "書き写して出力しない" in prompt
+        # 記事データの後にも念押しし、末尾で日本語出力を再確認させる
+        reminder = prompt.rindex("再確認")
+        assert reminder > prompt.rindex("</articles>")
+        assert "日本語" in prompt[reminder:]
+
+    def test_response_schema_describes_japanese_output(self) -> None:
+        fields = DigestGroup.model_fields
+        for name in ("title_ja", "summary"):
+            description = fields[name].description or ""
+            assert "日本語" in description
+            assert "翻訳" in description
 
 
 class TestDigestPostProcess:
