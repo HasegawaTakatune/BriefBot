@@ -82,7 +82,7 @@ flowchart LR
 
 | ツール | 用途 |
 |---|---|
-| Kiro スタイルのスペック駆動開発（`.kiro/`、`.claude/`） | 要件 → 設計 → タスク → 実装の順に、フェーズごとに承認を得て進める（[CLAUDE.md](../CLAUDE.md)） |
+| Kiro スタイルのスペック駆動開発（`.kiro/`、`.claude/skills/` の Kiro スキル） | 要件 → 設計 → タスク → 実装の順に、フェーズごとに承認を得て進める（[CLAUDE.md](../CLAUDE.md)） |
 | Claude Code | AI による開発支援（コンテナ内でも利用可能） |
 | Dependabot / CodeQL / pip-audit | 依存の更新と脆弱性の検出（[SECURITY.md](SECURITY.md)、[CICD.md](CICD.md)） |
 
@@ -96,7 +96,7 @@ BriefBot/
 │   ├── workflows/            # news-digest（本番）/ ci / security / keepalive
 │   └── dependabot.yml
 ├── .kiro/                    # スペック駆動開発（steering・specs・templates）
-├── .claude/                  # Claude Code 用コマンド・スキル
+├── .claude/skills/           # Claude Code 用 Kiro スキル（/kiro-spec-init など）
 ├── config/                   # 設定ファイル（YAML）
 │   ├── settings.yaml         #   実行パラメータ（収集ウィンドウ・Gemini・選定条件・通知履歴）
 │   ├── genres.yaml           #   4 ジャンルの定義と Webhook の環境変数名

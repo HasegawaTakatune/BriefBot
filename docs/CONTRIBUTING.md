@@ -19,19 +19,28 @@ BriefBot を開発するときの決まり事をまとめます。ここに書�
 判断に迷う場合は、スペックが必要かどうかを先に相談します。
 実装中に要件・設計の変更が必要になったら、コードより先にスペック文書（`.kiro/specs/<feature>/`）を更新して承認を得ます。
 
-### スペック駆動開発のコマンド
+### スペック駆動開発のコマンド（Kiro スキル）
+
+コマンドは Kiro のスキル（`.claude/skills/kiro-*`）を使います。
 
 | フェーズ | 成果物 | コマンド |
 |---|---|---|
-| 初期化 | `.kiro/specs/<feature>/spec.json` | `/spec-init <feature> <概要>` |
-| 要件 | `requirements.md`（EARS 形式） | `/spec-requirements <feature>` |
-| 設計 | `design.md` | `/spec-design <feature>` |
-| タスク | `tasks.md` | `/spec-tasks <feature>` |
-| 実装 | コード + テスト | `/spec-impl <feature> [task]` |
+| 初期化 | `.kiro/specs/<feature>/spec.json` | `/kiro-spec-init <機能の説明>` |
+| 要件 | `requirements.md`（EARS 形式） | `/kiro-spec-requirements <feature>` |
+| 設計 | `design.md` | `/kiro-spec-design <feature>` |
+| タスク | `tasks.md` | `/kiro-spec-tasks <feature>` |
+| 実装 | コード + テスト | `/kiro-impl <feature> <タスク番号>` |
 
-- 実装は `tasks.md` のタスク単位で 1 つずつ行い、完了したら `[x]` を付ける
-- 進捗の確認は `/spec-status`、steering（`.kiro/steering/`）の更新は `/steering`
+| 用途 | コマンド |
+|---|---|
+| 着手前に進め方を判断する（既存スペックの更新か・新規スペックか・スペック不要か） | `/kiro-discovery <やりたいこと>` |
+| 進捗を確認する | `/kiro-spec-status <feature>` |
+| steering（`.kiro/steering/`）を作成・同期する | `/kiro-steering` |
+| 既存コードとの差分を分析する / 設計をレビューする / 実装後に統合を確認する | `/kiro-validate-gap` / `/kiro-validate-design` / `/kiro-validate-impl` |
+
+- 実装は `tasks.md` のタスク単位で 1 つずつ行い、完了したら `[x]` を付ける（`/kiro-impl` はタスク番号を指定して実行する）
 - スペック文書のテンプレートは、Kiro の環境構築で生成された `.kiro/settings/templates/` を正とする
+- `spec.json` は Kiro の形式（`approvals.<フェーズ>.generated` / `approved`）で管理する
 
 ---
 
