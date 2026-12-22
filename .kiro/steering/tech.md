@@ -39,17 +39,16 @@ inclusion: always
 - ローカル開発では `.env` を使う（コミット禁止、`.env.example` のみコミット）
 
 ## 開発コマンド
+開発・テストは Docker（`Dockerfile` + `compose.yaml`）のコンテナ内で行う（PC に Python・uv は入れない）。手順は `docs/DOCKER.md`。
 ```bash
-uv sync                    # 依存関係のインストール
-uv run python -m briefbot  # ローカル実行
-uv run pytest              # テスト
-uv run ruff check .        # Lint
-uv run ruff format .       # Format
-uv run mypy src            # 型チェック
+docker compose build                                   # イメージ作成（依存関係の変更時も）
+docker compose run --rm app                            # ドライラン
+docker compose run --rm app uv run pytest              # テスト
+docker compose run --rm app uv run ruff check .        # Lint
+docker compose run --rm app uv run ruff format .       # Format
+docker compose run --rm app uv run mypy src            # 型チェック
 ```
 
-PC の環境を汚さないため、ローカルでは Docker（`Dockerfile` + `compose.yaml`）の利用を推奨する。
-上記コマンドは `docker compose run --rm app <コマンド>` の形でコンテナ内で実行できる（例: `docker compose run --rm app uv run pytest`）。
 - イメージ: `python:3.14-slim` + uv（バージョン固定）。仮想環境はソース外の `/opt/venv` に置き、ソースはバインドマウントする。一般ユーザー `dev`（UID 1000）で動かす
 - `compose.yaml` のサービス: `app`（実行・テスト用）と `claude`（app + Claude Code + git + gh。Issue 駆動開発をコンテナ内で完結できる。Claude のログイン情報は `claude-config`、gh のログイン情報と git の設定は `dev-config` ボリュームに保存）
 - GitHub Actions の定期実行は従来どおり uv を直接使う（Docker は使わない）。CI の `docker` ジョブでイメージのビルドとテストを確認する
