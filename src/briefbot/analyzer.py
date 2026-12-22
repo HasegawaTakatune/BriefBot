@@ -317,8 +317,12 @@ def score(
 class DigestGroup(_ResponseModel):
     representative_id: str = Field(description="グループの代表記事の id")
     member_ids: list[str] = Field(description="グループに含まれる記事の id（代表記事を含む）")
-    title_ja: str = Field(description="日本語の見出し")
-    summary: str = Field(description="代表記事の日本語要約")
+    title_ja: str = Field(
+        description="日本語の見出し。記事が英語など日本語以外でも必ず日本語に翻訳して書く"
+    )
+    summary: str = Field(
+        description="代表記事の日本語要約。記事が英語など日本語以外でも必ず日本語に翻訳して書く"
+    )
     already_notified: bool = Field(description="通知済みの出来事と同じなら true（続報は false）")
 
 
@@ -337,12 +341,18 @@ DIGEST_PROMPT: Final = """\
 2. 各グループから、内容が最も具体的で信頼できる記事を代表記事として 1 件選び、representative_id に
    その id を入れる。member_ids にはグループのすべての記事の id（代表記事を含む）を入れる。
 3. 代表記事について、日本語の見出し（title_ja）と、{max_chars} 文字以内の日本語の要約（summary）を
-   作る。英語など日本語以外の記事も、日本語で見出しと要約を作ること。
+   作る（下の「出力言語のルール」に従う）。
 4. 各グループが下の「通知済みの出来事」（直近 {retention_hours} 時間にこのジャンルで
    通知したもの）のいずれかと同じ出来事なら already_notified を true、そうでなければ false にする。
    - 通知済みの内容に新しい事実（新たな発表・進展・数値など）が加わった続報は、同じ出来事と
      みなさず false にする。
    - 通知済みの内容と同じ事実しか含まない記事は、配信元や表現が違っても true にする。
+
+## 出力言語のルール
+- title_ja と summary は、記事の言語にかかわらず必ず日本語で書く。
+- 英語など日本語以外の記事は、内容を日本語に翻訳して見出しと要約を作る。
+  入力のタイトルや本文概要の英文を、そのまま、または一部だけ書き写して出力しない。
+- 固有名詞（企業名・製品名・人名など）や CVE 番号などの識別子は、原文の表記のままでよい。
 
 ## 要約のルール
 - 入力された記事のタイトルと本文概要に書かれている内容だけに基づいて書く。
@@ -360,6 +370,8 @@ DIGEST_PROMPT: Final = """\
 <articles>
 {articles}
 </articles>
+
+再確認: 出力する title_ja と summary は、英語の記事であってもすべて日本語で書くこと。
 """
 
 
