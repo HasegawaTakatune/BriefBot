@@ -16,6 +16,11 @@ GitHub Actions で毎日 **JST 6:00 / 18:00 ごろ** に届くよう実行しま
 |---|---|
 | [docs/SETUP.md](docs/SETUP.md) | システム稼働のためのセットアップ手順（Gemini API キー・Discord Webhook・GitHub Secrets・動作確認）と稼働後の運用 |
 | [docs/DOCKER.md](docs/DOCKER.md) | Docker 環境のセットアップ手順（コンテナでの実行・テスト、コンテナ内での Claude Code の利用） |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | アーキテクチャ（システム構成・環境・言語・使用ツール・モジュール構成・品質を保つためのルール） |
+| [docs/BACKEND.md](docs/BACKEND.md) | バックエンド仕様（GitHub Actions での実行・処理の流れ・Gemini API の呼び出しとエラー処理） |
+| [docs/FRONTEND.md](docs/FRONTEND.md) | フロントエンド仕様（Discord への投稿内容・メッセージの組み立て・投稿時の挙動・ドライラン） |
+| [docs/SECURITY.md](docs/SECURITY.md) | セキュリティ対策（秘密情報の管理・ログのマスク・入出力の安全対策・Actions の権限・脆弱性の検出） |
+| [docs/CICD.md](docs/CICD.md) | CI/CD（CI の品質チェック・セキュリティチェック・本番実行・Dependabot などの保守の自動化） |
 
 ## 処理の流れ
 1. `config/*.yaml` を読み込み、直近 24 時間の通知履歴（`.briefbot/history.json`）を読み込む
