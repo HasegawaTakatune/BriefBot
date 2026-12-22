@@ -1,4 +1,4 @@
-# ローカル開発用。使い方は docs/SETUP.md の「5-A. Docker で動かす」を参照。例:
+# ローカル開発用。使い方は docs/DOCKER.md を参照。例:
 #   docker compose build
 #   docker compose run --rm app uv run pytest   # テスト
 #   docker compose run --rm app                 # ドライラン

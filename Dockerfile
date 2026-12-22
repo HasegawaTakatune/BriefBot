@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # BriefBot の開発・実行用イメージ。PC に Python や uv を入れずに、コンテナの中で同じ環境を使う。
-# 使い方は docs/SETUP.md の「5-A. Docker で動かす」を参照。
+# 使い方は docs/DOCKER.md を参照。
 #
 # ステージ（compose.yaml の target で選ぶ）
 # - app:    BriefBot の実行・テスト用（Python 3.14 + uv + 依存パッケージ）

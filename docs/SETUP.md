@@ -1,7 +1,9 @@
-# セットアップ手順書（人が行う作業）
+# システム稼働のためのセットアップ手順
 
-BriefBot を動かすために、人の手で行う必要がある最低限の作業をまとめます。
+BriefBot を GitHub Actions で定期実行し、Discord に通知が届く状態にするまでの手順と、稼働後の運用をまとめます。
 所要時間の目安: 15〜20 分
+
+開発用のコンテナ環境を作る手順は [DOCKER.md](DOCKER.md) を参照してください。
 
 | # | 作業 | 必要なもの |
 |---|---|---|
@@ -9,7 +11,6 @@ BriefBot を動かすために、人の手で行う必要がある最低限の�
 | 2 | Discord チャンネルと Webhook の作成 | Discord サーバーの管理権限 |
 | 3 | GitHub Secrets の登録 | リポジトリの管理権限 |
 | 4 | 動作確認（ドライラン → 本番） | — |
-| 5 | （任意）ローカル実行の準備 | Docker（推奨）または uv |
 
 ---
 
@@ -65,6 +66,8 @@ BriefBot を動かすために、人の手で行う必要がある最低限の�
 | `DISCORD_WEBHOOK_ECONOMY` | 〃 |
 | `DISCORD_WEBHOOK_SOCIETY` | 〃 |
 
+Webhook の Secret が未登録のジャンルは、投稿をスキップして警告を出します（エラーにはなりません）。
+
 <details>
 <summary>コマンドで登録する場合（GitHub CLI）</summary>
 
@@ -82,8 +85,6 @@ gh secret set DISCORD_WEBHOOK_SOCIETY
 
 ## 4. 動作確認
 
-> 実装（`.github/workflows/news-digest.yml`）が main ブランチにマージされた後に行います。
-
 1. リポジトリの「Actions」タブ →「news-digest」ワークフローを選択
 2. 「Run workflow」→ **`dry_run` にチェック**して実行
 3. 「Run news digest」ステップのログに投稿予定の内容（`===== [ドライラン] …` の行）が出力され、ジョブが成功（緑）になることを確認
@@ -91,19 +92,26 @@ gh secret set DISCORD_WEBHOOK_SOCIETY
    - 収集ウィンドウ（直近 12 時間）に重要なニュースがない場合は、何も出力されないこともあります
 4. 問題なければ、`dry_run` のチェックを**外して**もう一度実行し、Discord の 4 チャンネルに投稿されることを確認
 
-以降は毎日 JST 5:37 / 17:37 に自動実行され、6:00 / 18:00 ごろに届きます（GitHub 側の混雑により数分〜数十分前後することがあります）。
+以降は毎日 JST 5:37 / 17:37 に自動実行され（cron `37 20 * * *` / `37 8 * * *`）、6:00 / 18:00 ごろに届きます。
+毎時 0 分の混雑を避けて少し早めに開始していますが、GitHub 側の混雑により数分〜数十分前後することがあります。
 
-### 通知履歴（重複通知の防止）について
+---
+
+## 稼働後の運用
+
+### 通知履歴（重複通知の防止）
 同じ記事・同じ出来事が 1 日のうちに二重に届かないよう、直近 24 時間に通知した記事の履歴（`.briefbot/history.json`）を
 GitHub Actions のキャッシュで実行間に引き継ぎます。**人が行う設定はありません。**
 
-- 実行の最初に最新の履歴を復元し（「Restore notification history」）、最後に新しいキーで保存します（「Save notification history」）
+- 実行の最初に最新の履歴を復元し（「Restore notification history」）、最後に `briefbot-history-<run_id>-<run_attempt>` のキーで保存します（「Save notification history」）
 - 一部のジャンルの投稿が失敗した実行でも、投稿に成功した記事の履歴は保存します。ドライランでは保存しません
 - 履歴は「Actions」タブ左メニューの「Caches」に `briefbot-history-…` として表示されます。古いものは GitHub が自動で削除します
 - キャッシュが消えた場合（初回、7 日間実行されなかった場合など）は履歴なしで動作します。
   その回だけ、直前の回と同じニュースが再通知されることがあります
 
 ### 失敗したとき
+エラーが 1 件以上あると終了コード 1（設定エラーは 2）で終了し、ジョブが失敗します。
+
 - ジョブが失敗するとリポジトリ所有者に GitHub からメール通知が届きます
 - 「Actions」タブで該当の実行を開き、ログの最後に出るサマリー（エラー件数・内容）を確認してください
 
@@ -121,108 +129,10 @@ GitHub Actions のキャッシュで実行間に引き継ぎます。**人が行
 | 「残りのバッチの後に再送します」→「再送で採点できました」警告（終了コード 0） | 採点の一時的な失敗から、全バッチの後の再送（`rescore_wait_seconds` 秒待機）で回復した状態。通知は届いている |
 | 「採点に再送でも失敗したため、このバッチの記事を除外しました」エラー（終了コード 1） | 再送しても Gemini の混雑が続いた状態。一部の記事が処理されていないため、該当ジャンルの見出しに「⚠️ システムエラーのため一部の記事を取得できませんでした」と付く。`rescore_wait_seconds` を延ばすと回復しやすくなる（`time_budget_seconds` の範囲内） |
 
----
-
-## 5. （任意）ローカル実行の準備
-
-PC に Python や uv を入れずに済む **Docker（5-A、推奨）** と、PC に uv を入れる **5-B** のどちらかで準備します。
-どちらの場合も、先にリポジトリ直下で `.env.example` をコピーして `.env` を作り、手順 1・2 の値を記入します（`.env` はコミットされません）。
-
-### 5-A. Docker で動かす（推奨）
-
-Python 3.14・uv・依存パッケージはすべてコンテナの中に入るため、PC の環境を汚さず、PC ごとの差も出ません。
-
-1. [Docker Desktop](https://docs.docker.com/get-started/get-docker/)（Windows / Mac）または Docker Engine + Compose プラグイン（Linux）をインストール
-2. リポジトリ直下で以下を実行
-   ```bash
-   docker compose build                                           # 初回と、依存パッケージを変えたときだけ
-   docker compose run --rm app                                    # ドライラン（Discord に投稿しない）
-   docker compose run --rm app uv run python -m briefbot          # 実際に投稿
-   docker compose run --rm app uv run pytest                      # テスト
-   docker compose run --rm app uv run ruff check .                # Lint
-   docker compose run --rm app uv run ruff format .               # Format
-   docker compose run --rm app uv run mypy src                    # 型チェック
-   ```
-   - リポジトリのフォルダをコンテナの `/app` にマウントしているので、コードや `config/` の編集はイメージを作り直さずに反映されます
-   - 仮想環境はコンテナ内の `/opt/venv` にあり、PC 側に `.venv` は作られません
-   - `pyproject.toml` / `uv.lock` を変えたら `docker compose build` をやり直してください
-   - 不要になったら `docker compose down --rmi local` でイメージごと削除できます（Claude・GitHub のログイン情報も消す場合は `-v` を付ける）
-   - コンテナは一般ユーザー `dev`（UID 1000）で動きます。Linux でログインユーザーの UID が 1000 以外（`id -u` で確認）の場合、
-     コンテナからリポジトリに書き込めないことがあります。その場合は `sudo chmod -R a+rwX .` などで書き込みを許可してください
-
-#### Claude Code をコンテナの中で使う（任意）
-
-`claude` サービスは、`app` と同じ Python 環境に Claude Code・git・GitHub CLI（`gh`）を加えたコンテナです。
-Claude Code も PC に入れずに使え、**Issue の確認 → ブランチ作成 → 実装・テスト → コミット・プッシュ → PR 作成**までを
-コンテナの中で完結できます（Issue 駆動開発）。
-
-**初回だけ行う設定**（設定は Docker ボリュームに保存されるため、2 回目以降は不要です）
-
-1. イメージを作る
-   ```bash
-   docker compose build
-   ```
-2. コンテナのシェルに入り、GitHub へのログインと git のユーザー設定を行う
-   ```bash
-   docker compose run --rm claude bash
-
-   # ここからコンテナ内
-   gh auth login        # GitHub.com → HTTPS → 「Login with a web browser」を選ぶ
-                        # 表示された 8 桁のコードを控え、表示された URL を PC のブラウザで開いて入力する
-   git config --global user.name  "GitHub のユーザー名"
-   git config --global user.email "GitHub に登録したメールアドレス（または noreply アドレス）"
-   gh auth status       # ログインできたか確認
-   exit
-   ```
-   - `gh auth login` の途中で「Authenticate Git with your GitHub credentials?」と聞かれたら Yes で構いません
-     （イメージ側でも、github.com へのプッシュに gh のログイン情報を使うよう設定済みです）
-   - GitHub のログイン情報と git の設定は Docker ボリューム `dev-config` に保存されます
-3. Claude Code を起動してログインする
-   ```bash
-   docker compose run --rm claude
-   ```
-   - 起動後の案内に従ってログイン方法を選び、表示された URL を PC のブラウザで開いて認証し、表示されたコードをコンテナに貼り付けます
-   - Claude のログイン情報と設定は Docker ボリューム `claude-config` に保存されます
-   - API キーで使う場合は、`.env` に `ANTHROPIC_API_KEY=...` を追記します（API の従量課金になります。サブスクリプションでログインする場合は書かないでください）
-
-**普段の使い方**
-
-```bash
-docker compose run --rm claude                                         # 通常の起動
-docker compose run --rm claude claude --dangerously-skip-permissions   # 確認なしで実行させる場合
-docker compose run --rm claude bash                                    # 自分でコマンドを打つ場合
-```
-
-起動したら、たとえば「Issue #20 を対応して PR を作って」のように頼めます。
-Claude はコンテナ内で `gh issue view` / `git` / `uv run pytest` / `gh pr create` などを使って作業します。
-自分でコンテナのシェルに入った場合も、`gh issue list`・`git push`・`uv run pytest` などをそのまま実行できます（`docker compose run` は不要）。
-
-> **注意**
-> - コンテナ内の Claude は、ログインした GitHub アカウントの権限でプッシュ・Issue / PR の操作ができます。
->   `--dangerously-skip-permissions` で動かすときは、確認なしでプッシュや PR 作成まで行える点に注意してください
-> - `.env`（Gemini の API キー・Webhook URL）もマウントされるため、Claude から読める状態です。
->   確認なしで動かしているときに Claude が `python -m briefbot`（ドライランなし）を実行すると、実際に Discord に投稿されます
-> - リポジトリの `.git` は PC とコンテナで共有しています。PC 側の git とコンテナ側の git を同時に操作しないでください
-> - Claude Code の自動更新は無効にしています。新しいバージョンにするときは `docker compose build --no-cache claude` でイメージを作り直してください
->   （ログイン情報はボリュームにあるため消えません）
-
-### 5-B. PC に uv を入れて動かす
-
-1. [uv をインストール](https://docs.astral.sh/uv/getting-started/installation/)
-2. 以下を実行
-   ```bash
-   uv sync
-   uv run python -m briefbot --dry-run   # Discord に投稿せず内容を確認
-   uv run python -m briefbot             # 実際に投稿
-   ```
-   - ローカルでは通知履歴を `.briefbot/history.json` に保存します（コミットされません）。消すと履歴なしの状態に戻ります
-   - その他のオプション: `--config-dir DIR`（設定ディレクトリ）、`--window-hours N`（収集ウィンドウ）、`--log-level DEBUG`
-
----
-
-## 運用: 追跡する言語・フレームワークを変更する
+### 追跡する言語・フレームワークを変更する
 
 `config/topics.yaml` を編集して main にコミットするだけで、次回実行から反映されます。
+`github: owner/repo` を書くと、そのリポジトリの Releases（`releases.atom`）も自動で収集します。
 
 ```yaml
   - name: Go                       # 追加例
@@ -234,9 +144,7 @@ Claude はコンテナ内で `gh issue view` / `git` / `uv run pytest` / `gh pr 
 ```
 一時的に止めたい場合は `enabled: false` を追加します。
 
----
-
-## 運用: 自動で動く保守の仕組み
+### 自動で動く保守の仕組み
 
 | ワークフロー / 設定 | タイミング | 内容 | 人が行うこと |
 |---|---|---|---|
