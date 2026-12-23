@@ -174,7 +174,12 @@ class TestGeminiClientRequest:
         assert settings.batch_size == 25
         assert settings.max_retries == 2
         assert settings.retry_initial_wait_seconds == 15
-        assert settings.fallback_models == ()
+        assert settings.model == "gemini-4-hydrogen"
+        assert settings.fallback_models == (
+            "gemini-3.8-flash",
+            "gemini-3.6-flash",
+            "gemini-3.5-flash-lite",
+        )
         assert settings.retries_before_fallback == 1
 
     def test_default_sdk_client_disables_builtin_retries(

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from briefbot.config import AppConfig, expand_feeds, load_config
+from briefbot.config import AppConfig, GeminiSettings, expand_feeds, load_config
 
 CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
 
@@ -163,6 +163,11 @@ def test_bundled_gemini_settings() -> None:
     assert config.settings.gemini.temperature is None
     assert config.settings.gemini.rescore_failed_batches is True
     assert config.settings.gemini.rescore_wait_seconds == 30
+
+
+def test_bundled_gemini_settings_match_code_defaults() -> None:
+    """settings.yaml の gemini を省略しても、同梱の設定と同じモデル構成・パラメータで動く。"""
+    assert load_config(CONFIG_DIR).settings.gemini == GeminiSettings()
 
 
 def test_bundled_history_settings() -> None:

@@ -47,8 +47,13 @@ class FetchSettings(_ConfigModel):
 
 
 class GeminiSettings(_ConfigModel):
-    model: NonEmptyStr = "gemini-2.5-flash"
-    fallback_models: tuple[NonEmptyStr, ...] = ()
+    # 既定値は config/settings.yaml と揃える（項目を省略しても同じモデル構成で動くように）
+    model: NonEmptyStr = "gemini-4-hydrogen"
+    fallback_models: tuple[NonEmptyStr, ...] = (
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash-lite",
+    )
     """主モデルが混雑・障害・1 日の上限で失敗したときに、この順に試すモデル（R9.6〜R9.8）。"""
     retries_before_fallback: int = Field(default=1, ge=0)
     """次に試すモデルがあるとき、切り替える前にそのモデルで再試行する回数。
