@@ -2,7 +2,7 @@
 
 BriefBot を開発するときの決まり事をまとめます。ここに書く内容は GitHub の設定で強制していない **運用上の決まり事** です。
 
-開発環境の作り方は [DOCKER.md](DOCKER.md)、コードの品質ルールは [ARCHITECTURE.md の「品質を保つためのルール」](ARCHITECTURE.md#5-品質を保つためのルール) を参照してください。
+開発環境の作り方は [DOCKER.md](DOCKER.md)、コーディング規約・テスト方針は [tech.md](../.kiro/steering/tech.md)、命名規則は [structure.md](../.kiro/steering/structure.md) を参照してください。
 
 ---
 
@@ -17,30 +17,9 @@ BriefBot を開発するときの決まり事をまとめます。ここに書�
 | 依存の更新 | Dependabot の PR を使う（[CICD.md](CICD.md)） |
 
 判断に迷う場合は、スペックが必要かどうかを先に相談します。
-実装中に要件・設計の変更が必要になったら、コードより先にスペック文書（`.kiro/specs/<feature>/`）を更新して承認を得ます。
 
-### スペック駆動開発のコマンド（Kiro スキル）
-
-コマンドは Kiro のスキル（`.claude/skills/kiro-*`）を使います。
-
-| フェーズ | 成果物 | コマンド |
-|---|---|---|
-| 初期化 | `.kiro/specs/<feature>/spec.json` | `/kiro-spec-init <機能の説明>` |
-| 要件 | `requirements.md`（EARS 形式） | `/kiro-spec-requirements <feature>` |
-| 設計 | `design.md` | `/kiro-spec-design <feature>` |
-| タスク | `tasks.md` | `/kiro-spec-tasks <feature>` |
-| 実装 | コード + テスト | `/kiro-impl <feature> <タスク番号>` |
-
-| 用途 | コマンド |
-|---|---|
-| 着手前に進め方を判断する（既存スペックの更新か・新規スペックか・スペック不要か） | `/kiro-discovery <やりたいこと>` |
-| 進捗を確認する | `/kiro-spec-status <feature>` |
-| steering（`.kiro/steering/`）を作成・同期する | `/kiro-steering` |
-| 既存コードとの差分を分析する / 設計をレビューする / 実装後に統合を確認する | `/kiro-validate-gap` / `/kiro-validate-design` / `/kiro-validate-impl` |
-
-- 実装は `tasks.md` のタスク単位で 1 つずつ行い、完了したら `[x]` を付ける（`/kiro-impl` はタスク番号を指定して実行する）
-- スペック文書のテンプレートは、Kiro の環境構築で生成された `.kiro/settings/templates/` を正とする
-- `spec.json` は Kiro の形式（`approvals.<フェーズ>.generated` / `approved`）で管理する
+フェーズごとの成果物とコマンド（Kiro スキル）、守るルールは [CLAUDE.md](../CLAUDE.md) を参照してください。
+`spec.json` は Kiro の形式（`approvals.<フェーズ>.generated` / `approved`）で管理します。
 
 ---
 
@@ -114,8 +93,11 @@ Dependabot のブランチ（`dependabot/...`）は自動で作られます。
 
 ### マージ
 
+GitHub の設定では強制していません（`main` にブランチ保護はなく、ルールセット `main-rules` は無効のまま）。マージする人が守ります。
+
+- `main` へ直接 push せず、必ず PR を経由する
 - `ci` ワークフローの `check` と `docker` の両ジョブが成功してからマージする
-- 依存を変える PR では `security` ワークフローの `pip-audit` も成功していることを確認する
+- 依存を変える PR（`pyproject.toml` / `uv.lock` / `.python-version`）では、`security` ワークフローの `pip-audit` も成功していることを確認する
 - 確認できていないことがあれば PR に書き、必要ならマージ後に手動実行（ドライラン）で確認する
 
 ---

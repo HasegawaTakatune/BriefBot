@@ -11,9 +11,9 @@ BriefBot はデータベースを持たず、保存するのは通知履歴フ�
 
 | 項目 | 内容 |
 |---|---|
-| 場所 | `settings.yaml` の `history.path`（既定 `.briefbot/history.json`）。`.gitignore` でコミット対象外 |
+| 場所 | `settings.yaml` の `history.path`。`.gitignore` でコミット対象外 |
 | 文字コード | UTF-8（JSON） |
-| 保持期間 | 通知から `history.retention_hours`（既定 24 時間）。読み込み時に古い項目を捨てる |
+| 保持期間 | 通知から `history.retention_hours` 時間。読み込み時に古い項目を捨てる |
 | 書き込み | Discord への投稿に成功したジャンルの項目だけを追記し、実行の最後に一時ファイル経由で置き換える。ドライランでは書かない |
 
 ### 形式

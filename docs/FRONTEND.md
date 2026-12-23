@@ -9,16 +9,9 @@ BriefBot の利用者が目にする唯一の画面は Discord のチャンネ�
 
 Discord の **Webhook** を使って投稿します（Bot は使いません）。ジャンルごとにチャンネルを分け、各チャンネルに Webhook を 1 つ発行します。
 
-| ジャンル ID | チャンネル（ジャンル名） | Webhook URL の環境変数（GitHub Secret） |
-|---|---|---|
-| `it-security` | IT・ITエンジニア・脆弱性 | `DISCORD_WEBHOOK_IT_SECURITY` |
-| `lang-framework` | 言語・フレームワーク | `DISCORD_WEBHOOK_LANG_FRAMEWORK` |
-| `economy` | 経済 | `DISCORD_WEBHOOK_ECONOMY` |
-| `society` | 政治・国内・国際 | `DISCORD_WEBHOOK_SOCIETY` |
-
 - 環境変数名は `config/genres.yaml` の `webhook_env` で決まります
 - 投稿は実行ごと（1 日 2 回）にジャンルの順に行います
-- Webhook の作成手順は [SETUP.md](SETUP.md) を参照してください
+- ジャンルと Secret 名の対応、Webhook の作成手順は [SETUP.md](SETUP.md#2-discord-チャンネルと-webhook-の作成) を参照してください
 
 ---
 
@@ -56,7 +49,7 @@ Discord の **Webhook** を使って投稿します（Bot は使いません）�
 |---|---|---|
 | タイトル | Gemini が作った日本語の見出し。クリックで元記事を開く | 256 文字 |
 | URL | 代表記事の元 URL（収集した元データ。Gemini の出力は使わない） | — |
-| 説明 | Gemini が作った日本語の要約 | 要約は `summary_max_chars`（既定 200）文字。Embed 上限は 4096 文字 |
+| 説明 | Gemini が作った日本語の要約 | 要約は `summary_max_chars` 文字。Embed 上限は 4096 文字 |
 | フィールド「重要度」 | 重要度を ★ で表示（例: 4 → `★★★★☆`） | — |
 | フッター | 配信元のフィード名。同じ出来事の記事を複数まとめた場合は `（関連記事 N 件）` を付ける | 256 文字 |
 | タイムスタンプ | 代表記事の公開日時（Discord が閲覧者のタイムゾーンで表示） | — |
@@ -77,7 +70,7 @@ Discord の **Webhook** を使って投稿します（Bot は使いません）�
 ### 並び順と件数
 
 - 代表記事の重要度の降順 → 公開日時の新しい順に並べます
-- 1 ジャンルあたり最大 `max_items`（既定 10）件です（`config/genres.yaml` でジャンル別に変更可能）
+- 1 ジャンルあたり最大 `max_items` 件です（`config/genres.yaml` でジャンル別に変更可能）
 
 ---
 

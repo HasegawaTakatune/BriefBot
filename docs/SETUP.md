@@ -92,8 +92,8 @@ gh secret set DISCORD_WEBHOOK_SOCIETY
    - 収集ウィンドウ（直近 12 時間）に重要なニュースがない場合は、何も出力されないこともあります
 4. 問題なければ、`dry_run` のチェックを**外して**もう一度実行し、Discord の 4 チャンネルに投稿されることを確認
 
-以降は毎日 JST 5:37 / 17:37 に自動実行され（cron `37 20 * * *` / `37 8 * * *`）、6:00 / 18:00 ごろに届きます。
-毎時 0 分の混雑を避けて少し早めに開始していますが、GitHub 側の混雑により数分〜数十分前後することがあります。
+以降は自動で実行され、毎日 JST 6:00 / 18:00 ごろに届きます。GitHub 側の混雑により数分〜数十分前後することがあります。
+開始時刻の設定は [BACKEND.md の「起動タイミング」](BACKEND.md#起動タイミング) を参照してください。
 
 ---
 
@@ -103,17 +103,17 @@ gh secret set DISCORD_WEBHOOK_SOCIETY
 同じ記事・同じ出来事が 1 日のうちに二重に届かないよう、直近 24 時間に通知した記事の履歴（`.briefbot/history.json`）を
 GitHub Actions のキャッシュで実行間に引き継ぎます。**人が行う設定はありません。**
 
-- 実行の最初に最新の履歴を復元し（「Restore notification history」）、最後に `briefbot-history-<run_id>-<run_attempt>` のキーで保存します（「Save notification history」）
-- 一部のジャンルの投稿が失敗した実行でも、投稿に成功した記事の履歴は保存します。ドライランでは保存しません
 - 履歴は「Actions」タブ左メニューの「Caches」に `briefbot-history-…` として表示されます。古いものは GitHub が自動で削除します
 - キャッシュが消えた場合（初回、7 日間実行されなかった場合など）は履歴なしで動作します。
   その回だけ、直前の回と同じニュースが再通知されることがあります
+- 仕組みは [BACKEND.md](BACKEND.md#通知履歴の受け渡しキャッシュ)、ファイルの形式は [DATA.md](DATA.md) を参照してください
 
 ### 失敗したとき
-エラーが 1 件以上あると終了コード 1（設定エラーは 2）で終了し、ジョブが失敗します。
+エラーがあると終了コードが 0 以外になり、ジョブが失敗します（[BACKEND.md の「終了コード」](BACKEND.md#終了コード)）。
 
 - ジョブが失敗するとリポジトリ所有者に GitHub からメール通知が届きます
 - 「Actions」タブで該当の実行を開き、ログの最後に出るサマリー（エラー件数・内容）を確認してください
+- 失敗した実行の「Re-run」は当時のコミットで動きます。修正後のコードで動かす場合は「Run workflow」から実行してください
 
 | よくある原因 | 対処 |
 |---|---|
@@ -124,35 +124,23 @@ GitHub Actions のキャッシュで実行間に引き継ぎます。**人が行
 | Gemini の 429 エラーが続く | 無料枠の上限。`config/settings.yaml` の `batch_size` を増やす / `min_interval_seconds` を延ばす |
 | 採点で `APITimeoutError` が続く | 1 回に送る記事が多く、応答が `request_timeout_seconds` に間に合わない状態。`config/settings.yaml` の `batch_size` を減らす |
 | 「フォールバック先を使いました」警告（終了コード 0） | 主モデルが混雑（503）や 1 日の上限で使えず、`fallback_models` の下位モデルで処理した状態。通知は届いている。頻発するなら `model` の見直しを検討 |
-| 「1 日あたりの利用上限に達した」エラー（終了コード 1） | `fallback_models` を含むすべてのモデルで無料枠の 1 日のリクエスト数を使い切った状態。日本時間 17:00（太平洋時間 0 時）に回復するので、それ以降に「Run workflow」から再実行する。失敗した実行の「Re-run」は当時のコミットで動く点に注意 |
+| 「1 日あたりの利用上限に達した」エラー（終了コード 1） | `fallback_models` を含むすべてのモデルで無料枠の 1 日のリクエスト数を使い切った状態。日本時間 17:00（太平洋時間 0 時）に回復するので、それ以降に「Run workflow」から再実行する |
 | Gemini の 503（high demand）が続く | Gemini 側の混雑。主モデルで `retries_before_fallback` 回再試行した後、自動で `fallback_models` のモデルへ切り替える。すべてのモデルで失敗する場合は `fallback_models` に別のモデルを追加する |
 | 「残りのバッチの後に再送します」→「再送で採点できました」警告（終了コード 0） | 採点の一時的な失敗から、全バッチの後の再送（`rescore_wait_seconds` 秒待機）で回復した状態。通知は届いている |
 | 「採点に再送でも失敗したため、このバッチの記事を除外しました」エラー（終了コード 1） | 再送しても Gemini の混雑が続いた状態。一部の記事が処理されていないため、該当ジャンルの見出しに「⚠️ システムエラーのため一部の記事を取得できませんでした」と付く。`rescore_wait_seconds` を延ばすと回復しやすくなる（`time_budget_seconds` の範囲内） |
 
-### 追跡する言語・フレームワークを変更する
+### 設定を変更する
 
-`config/topics.yaml` を編集して main にコミットするだけで、次回実行から反映されます。
-`github: owner/repo` を書くと、そのリポジトリの Releases（`releases.atom`）も自動で収集します。
+追跡する技術・フィード・閾値などの変更方法は [CONFIG.md](CONFIG.md) を参照してください。
 
-```yaml
-  - name: Go                       # 追加例
-    keywords: [Go, Golang]
-    feeds: ["https://go.dev/blog/feed.atom"]
-    github: golang/go             # 任意: リリース情報を自動収集
-    zenn: go                      # 任意: community_feeds 有効時のみ使用
-    qiita: go
-```
-一時的に止めたい場合は `enabled: false` を追加します。
+### 保守で人が行うこと
 
-### 自動で動く保守の仕組み
+依存の更新や脆弱性の確認は自動で動きます。仕組みとタイミングは [CICD.md](CICD.md) を参照してください。
 
-| ワークフロー / 設定 | タイミング | 内容 | 人が行うこと |
-|---|---|---|---|
-| Dependabot（`.github/dependabot.yml`） | 毎週月曜 9:00 / 脆弱性の公開時 | Python パッケージ・GitHub Actions・Docker イメージ（ベースイメージと uv）の更新 PR を作成 | CI が緑なら PR をマージ |
-| `security`（`.github/workflows/security.yml`） | 毎週月曜 9:00 | pip-audit で依存パッケージの既知の脆弱性を確認、Python 3.14 のサポート期限を確認 | 失敗メールが来たら Dependabot の PR をマージ、または該当パッケージを更新 |
-| CodeQL（GitHub の Code scanning） | push / PR / 毎週 | 自分たちのコードの脆弱性を静的解析 | 「Security」タブにアラートが出たら確認 |
-| `keepalive`（`.github/workflows/keepalive.yml`） | 毎月 1 日 9:00 | 定期実行が 60 日で無効になるのを防ぐため、ワークフローを有効化し直す | なし |
-
-- Python 本体の脆弱性修正は、uv が実行ごとに 3.14 系の最新パッチ版を使うため自動で反映されます
-- Python 3.14 のサポート終了が 180 日以内に近づくと `security` が警告を出します。そのときは `.python-version` と `pyproject.toml` の `requires-python` を新しいバージョンに更新してください
-- 定期実行が無効になってしまった場合は、「Actions」タブで該当ワークフローを開き「Enable workflow」を押してください
+| きっかけ | 人が行うこと |
+|---|---|
+| Dependabot が PR を作った | CI が緑ならマージする |
+| `security` の失敗メールが来た | Dependabot の PR をマージするか、該当パッケージを更新する |
+| 「Security」タブに CodeQL のアラートが出た | 内容を確認して対応する |
+| `security` が Python のサポート期限の警告を出した | `.python-version`・`pyproject.toml` の `requires-python`・`Dockerfile` のベースイメージを新しいバージョンに揃えて更新する |
+| 定期実行が無効になった | 「Actions」タブで該当ワークフローを開き「Enable workflow」を押す |

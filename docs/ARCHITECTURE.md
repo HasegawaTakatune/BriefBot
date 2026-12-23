@@ -1,6 +1,6 @@
 # アーキテクチャ
 
-BriefBot の実行環境・言語・使用ツール・コード構成と、品質を一定に保つためのルールをまとめます。
+BriefBot の実行環境・言語・使用ツール・コード構成をまとめます。守るべき設計の原則と規約は [`.kiro/steering/`](../.kiro/steering/) を参照してください。
 各処理の詳しい挙動は [BACKEND.md](BACKEND.md)（GitHub Actions・Gemini API）と [FRONTEND.md](FRONTEND.md)（Discord への投稿）を参照してください。
 
 ---
@@ -26,7 +26,7 @@ flowchart LR
 
 | 要素 | 役割 |
 |---|---|
-| GitHub Actions | 実行基盤。定期実行（JST 5:37 / 17:37）と手動実行、通知履歴の受け渡し（キャッシュ） |
+| GitHub Actions | 実行基盤。定期実行と手動実行、通知履歴の受け渡し（キャッシュ） |
 | RSS フィード | 記事の取得元。`config/feeds.yaml` と `config/topics.yaml` から展開する |
 | Gemini API | 記事のジャンル判定・重要度の採点（第 1 段）と、同じ出来事のまとめ・日本語の見出しと要約（第 2 段） |
 | Discord Webhook | 通知先（Bot は使わない）。ジャンルごとのチャンネルに 1 つずつ Webhook を発行する |
@@ -44,15 +44,7 @@ flowchart LR
 | ローカル開発環境 | Docker（`python:3.14-slim` + uv）。PC に Python・uv は入れない。手順は [DOCKER.md](DOCKER.md) |
 | タイムゾーン | `Asia/Tokyo`（`config/settings.yaml` の `timezone`） |
 
-### Docker イメージ（`Dockerfile` / `compose.yaml`）
-
-| サービス（ステージ） | 内容 |
-|---|---|
-| `app` | Python 3.14 + uv（バージョン固定）+ 依存パッケージ。実行・テスト用。既定コマンドはドライラン |
-| `claude` | `app` + Claude Code + git + GitHub CLI。Issue 駆動の AI 開発をコンテナ内で完結させる |
-
-- 仮想環境はソース外の `/opt/venv` に置き、ソースはバインドマウントする（編集はイメージを作り直さずに反映）
-- root ではなく一般ユーザー `dev`（UID 1000）で動かす
+Docker のサービス構成と使い方は [DOCKER.md](DOCKER.md) を参照してください。
 
 ---
 
@@ -95,7 +87,7 @@ BriefBot/
 ├── .github/
 │   ├── workflows/            # news-digest（本番）/ ci / security / keepalive
 │   └── dependabot.yml
-├── .kiro/                    # スペック駆動開発（steering・specs・templates）
+├── .kiro/                    # スペック駆動開発（steering・specs・hooks・settings）
 ├── .claude/skills/           # Claude Code 用 Kiro スキル（/kiro-spec-init など）
 ├── config/                   # 設定ファイル（YAML）
 │   ├── settings.yaml         #   実行パラメータ（収集ウィンドウ・Gemini・選定条件・通知履歴）
@@ -112,7 +104,7 @@ BriefBot/
 
 ### モジュール構成（`src/briefbot/`）
 
-パイプラインの段ごとにモジュールを分けています。
+各モジュールの役割と依存関係です。
 
 ```mermaid
 flowchart LR
@@ -137,54 +129,14 @@ flowchart LR
 | `notifier.py` | Discord Webhook への投稿（メッセージ分割・再試行）とドライラン出力 |
 | `report.py` | 実行レポート（集計・警告・エラー・終了コード）とログの秘密情報マスク |
 
-### 設計の原則
-
-- **外部 I/O の分離**: RSS・Gemini・Discord は `LlmClient` / `Notifier` のプロトコルで分離し、テストではフェイク（`FakeLlmClient` など）や `respx` に差し替える
-- **元データの優先**: URL・配信元・公開日時・重要度は Gemini の出力ではなく、収集した元データから付ける（存在しない URL を通知しない）
-- **部分的な失敗で止めない**: フィード 1 件・バッチ 1 つ・ジャンル 1 つの失敗はその範囲だけをスキップし、残りの処理を続ける
-- **設定で変える**: フィード・追跡対象・ジャンル・閾値・モデルはコードを変えずに `config/` で変更できる
-
 ---
 
-## 5. 品質を保つためのルール
+## 5. 設計の原則・規約
 
-### コーディング規約
+守るべき方針と規約は `.kiro/steering/` を正とし、このファイルには書き写しません。
 
-| ルール | 内容 |
+| 内容 | 参照先 |
 |---|---|
-| 型ヒント | すべての関数に付ける。`mypy --strict`（pydantic プラグイン有効）を通す |
-| 命名 | モジュール・関数・変数は `snake_case`、クラスは `PascalCase`、定数は `UPPER_SNAKE_CASE` |
-| 行の長さ | 100 文字（ruff） |
-| Lint ルール | ruff の `E` `F` `W` `I`（import 順）`B` `UP` `SIM` `RUF`。日本語の全角記号のため `RUF001`〜`RUF003` は無効 |
-| Format | `ruff format`（CI で `--check`） |
-| 設定の検証 | 設定モデルは `extra="forbid"`（項目名の打ち間違いを検出）。問題はすべて集めてから報告する |
-| 秘密情報 | ログ・例外メッセージに API キーや Webhook URL を出さない（[SECURITY.md](SECURITY.md)） |
-| 単位 | 小さく、テスト可能な単位で実装する |
-
-### テスト方針
-
-- `pytest` によるユニットテストを基本とし、テストファイルは `tests/test_<module>.py` に置く
-- **外部 API を実際に呼ばない**。フィードは `tests/fixtures/feeds/`（RSS 2.0 / Atom / RDF）、Gemini は `FakeLlmClient`、HTTP は `respx` を使う
-- 時刻・待機（`sleep`）・時計（`clock`）は引数で差し替えられるようにし、待たずにテストする
-- 同梱の設定ファイル（`config/*.yaml`）が読み込めることもテストする（`test_bundled_config.py`）
-
-### チェックの実行
-
-コミット前に、コンテナ内で以下を実行します（CI でも同じものを実行します）。
-
-```bash
-docker compose run --rm app uv run ruff check .          # Lint
-docker compose run --rm app uv run ruff format --check . # Format の確認
-docker compose run --rm app uv run mypy src              # 型チェック
-docker compose run --rm app uv run pytest                # テスト
-```
-
-### 開発の進め方（決まり事）
-
-- 新機能は [CLAUDE.md](../CLAUDE.md) のスペック駆動開発（要件 → 設計 → タスク → 実装）で進め、各フェーズで承認を得る
-- 実装は `tasks.md` のタスク単位で 1 つずつ行う。要件・設計の変更が必要なら、先にスペック文書を更新する
-- 小さな修正・バグ修正はスペック不要。Issue ごとにブランチを切り、PR で CI が緑になってからマージする
-- 依存の更新は Dependabot の PR で行い、CI が緑ならマージする
-
-これらは GitHub の設定で強制していない運用上の決まり事です（[CICD.md](CICD.md) の「マージの基準」）。
-ブランチ名・コミットメッセージ・PR の書き方は [CONTRIBUTING.md](CONTRIBUTING.md) を参照してください。
+| 設計の原則・コーディング規約・テスト方針 | [tech.md](../.kiro/steering/tech.md) |
+| モジュール分割・設定の置き場所・命名規則 | [structure.md](../.kiro/steering/structure.md) |
+| コミット前のチェック・ブランチ・PR・マージの基準 | [CONTRIBUTING.md](CONTRIBUTING.md) |

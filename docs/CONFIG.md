@@ -185,6 +185,6 @@ topics:
 | Zenn / Qiita も収集する | `settings.yaml` の `community_feeds.enabled: true` |
 | 要約を長く / 短くする | `settings.yaml` の `summary_max_chars`（Embed の説明の上限 4096 文字以内） |
 | Gemini のモデルを変える | `settings.yaml` の `gemini.model` / `fallback_models` |
-| Gemini の 429 が続く | `batch_size` を増やす、`min_interval_seconds` を延ばす |
-| 採点がタイムアウトする | `batch_size` を減らす |
 | 実行時刻を変える | 設定ファイルではなく `.github/workflows/news-digest.yml` の `cron`（UTC で指定） |
+
+エラーや警告が続くときの対処は [SETUP.md の「失敗したとき」](SETUP.md#失敗したとき) を参照してください。
