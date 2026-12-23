@@ -6,4 +6,4 @@
 2. `design.md` — アーキテクチャ・コンポーネント・データモデル
 3. `tasks.md` — 実装タスクのチェックリスト
 
-各フェーズはレビュー・承認を得てから次へ進みます。テンプレートは `.kiro/templates/` を参照。
+各フェーズはレビュー・承認を得てから次へ進みます。作成には Kiro のスキル（`/kiro-spec-init` → `/kiro-spec-requirements` → `/kiro-spec-design` → `/kiro-spec-tasks`）を使います。テンプレートは Kiro の環境構築で生成された `.kiro/settings/templates/specs/` を参照。
