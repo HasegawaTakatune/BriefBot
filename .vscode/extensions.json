@@ -1,0 +1,15 @@
+{
+  // このリポジトリで推奨する拡張機能。
+  // Dev Containers 以外は、コンテナで開くと自動で入る（.devcontainer/devcontainer.json と揃える）
+  "recommendations": [
+    "ms-vscode-remote.remote-containers", // コンテナの中を VS Code で開く（PC 側に入れる）
+    "ms-python.python", // Python（補完・デバッグ・テスト）
+    "charliermarsh.ruff", // Lint・整形
+    "ms-python.mypy-type-checker", // 型チェック
+    "tamasfe.even-better-toml", // pyproject.toml
+    "redhat.vscode-yaml", // config/*.yaml・compose.yaml
+    "bierner.markdown-mermaid", // docs/ の Mermaid 図のプレビュー
+    "github.vscode-github-actions", // .github/workflows/
+    "anthropic.claude-code" // Claude Code
+  ]
+}

@@ -1,0 +1,43 @@
+// VS Code でコンテナの中を開くための設定（Dev Containers 拡張機能用）。使い方は docs/DOCKER.md を参照。
+{
+  "name": "BriefBot",
+  // git・gh・Claude Code も使えるよう、compose.yaml の claude サービスを使う
+  "dockerComposeFile": "../compose.yaml",
+  "service": "claude",
+  // app は起動しない（起動するとドライランが走り、Gemini API を呼び出すため）
+  "runServices": ["claude"],
+  // claude コマンドの代わりに待機させ、VS Code を開いている間コンテナを動かし続ける
+  "overrideCommand": true,
+  "workspaceFolder": "/app",
+  "remoteUser": "dev",
+  // /opt/venv とボリュームの所有者（UID 1000）と食い違わないよう、UID を書き換えない
+  "updateRemoteUserUID": false,
+  "customizations": {
+    "vscode": {
+      // コンテナに自動で入れる拡張機能。変えるときは .vscode/extensions.json も揃える
+      "extensions": [
+        "ms-python.python",
+        "charliermarsh.ruff",
+        "ms-python.mypy-type-checker",
+        "tamasfe.even-better-toml",
+        "redhat.vscode-yaml",
+        "bierner.markdown-mermaid",
+        "github.vscode-github-actions",
+        "anthropic.claude-code"
+      ],
+      "settings": {
+        "python.defaultInterpreterPath": "/opt/venv/bin/python",
+        "python.testing.pytestEnabled": true,
+        // 拡張機能に同梱の版ではなく、uv.lock で固定した版を使う（CI と結果を揃える）
+        "ruff.importStrategy": "fromEnvironment",
+        "mypy-type-checker.importStrategy": "fromEnvironment",
+        // CI と同じく src だけを型チェックする
+        "mypy-type-checker.ignorePatterns": ["tests/**"],
+        "[python]": {
+          "editor.defaultFormatter": "charliermarsh.ruff",
+          "editor.formatOnSave": true
+        }
+      }
+    }
+  }
+}

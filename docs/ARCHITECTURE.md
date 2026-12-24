@@ -97,6 +97,8 @@ BriefBot/
 ├── docs/                     # ドキュメント
 ├── src/briefbot/             # アプリケーションコード
 ├── tests/                    # pytest（fixtures/ にテスト用フィード）
+├── .devcontainer/            # VS Code でコンテナの中を開く設定
+├── .vscode/extensions.json   # 推奨する VS Code の拡張機能
 ├── Dockerfile / compose.yaml # ローカル開発環境
 ├── pyproject.toml / uv.lock  # 依存とツール設定
 └── .env.example              # ローカル用の環境変数サンプル
