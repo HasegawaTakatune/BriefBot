@@ -48,7 +48,7 @@
 | `DISCORD_WEBHOOK_IT_SECURITY` ほか 3 つ | ジャンルごとの Webhook URL（変数名は `config/genres.yaml` の `webhook_env`） | 任意。未設定のジャンルは投稿をスキップして警告 |
 | `DRY_RUN` | ワークフローの入力 `dry_run` の値 | ワークフロー内でのみ使用 |
 
-ローカルでは `.env` から読み込みます。既に設定されている環境変数（GitHub Secrets など）は上書きしません。
+ローカルの開発では Gemini API を使わないため、設定は不要です。例外的に本体を動かす場合（[DOCKER.md の手順 7](DOCKER.md#7-例外ローカルで-briefbot-本体を動かす)）は `.env` から読み込みます。既に設定されている環境変数（GitHub Secrets など）は上書きしません。
 
 ### CLI
 
