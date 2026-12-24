@@ -2,21 +2,16 @@
 
 複数のニュースサイトの RSS フィードから記事を集め、Gemini API で重要度付け・ジャンル判定・重複排除・要約を行い、
 重要なニュースだけをジャンル別の Discord チャンネルへ Webhook で通知するバッチです。
-GitHub Actions で毎日 **JST 6:00 / 18:00 ごろ** に届くよう実行します（開始は 5:37 / 17:37）。
+GitHub Actions で毎日 **JST 6:00 / 18:00 ごろ** に届くよう実行します。
 
-| ジャンル | Discord Webhook の Secret 名 |
-|---|---|
-| IT・ITエンジニア・脆弱性 | `DISCORD_WEBHOOK_IT_SECURITY` |
-| 言語・フレームワーク | `DISCORD_WEBHOOK_LANG_FRAMEWORK` |
-| 経済 | `DISCORD_WEBHOOK_ECONOMY` |
-| 政治・国内・国際 | `DISCORD_WEBHOOK_SOCIETY` |
+通知するジャンルは「IT・ITエンジニア・脆弱性」「言語・フレームワーク」「経済」「政治・国内・国際」の 4 つです。
 
 ## ドキュメント
 | ドキュメント | 内容 |
 |---|---|
 | [docs/SETUP.md](docs/SETUP.md) | システム稼働のためのセットアップ手順（Gemini API キー・Discord Webhook・GitHub Secrets・動作確認）と稼働後の運用 |
 | [docs/DOCKER.md](docs/DOCKER.md) | Docker 環境のセットアップ手順（コンテナでの実行・テスト、コンテナ内での Claude Code の利用） |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | アーキテクチャ（システム構成・環境・言語・使用ツール・モジュール構成・品質を保つためのルール） |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | アーキテクチャ（システム構成・環境・言語・使用ツール・ディレクトリとモジュールの構成） |
 | [docs/BACKEND.md](docs/BACKEND.md) | バックエンド仕様（GitHub Actions での実行・処理の流れ・Gemini API の呼び出しとエラー処理） |
 | [docs/FRONTEND.md](docs/FRONTEND.md) | フロントエンド仕様（Discord への投稿内容・メッセージの組み立て・投稿時の挙動・ドライラン） |
 | [docs/SECURITY.md](docs/SECURITY.md) | セキュリティ対策（秘密情報の管理・ログのマスク・入出力の安全対策・Actions の権限・脆弱性の検出） |

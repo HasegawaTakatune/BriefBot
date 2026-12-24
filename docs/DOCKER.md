@@ -55,12 +55,7 @@ docker compose run --rm app                                    # ドライラン
 docker compose run --rm app uv run python -m briefbot          # 実際に投稿し、.briefbot/history.json に履歴を保存
 ```
 
-| オプション | 説明 |
-|---|---|
-| `--dry-run` | Discord に投稿せず、投稿予定の内容を標準出力に表示する。通知履歴は更新しない |
-| `--config-dir DIR` | 設定ファイルのディレクトリ（既定: `config`） |
-| `--window-hours N` | 収集ウィンドウ（直近 N 時間）。省略時は `settings.yaml` の `window_hours` |
-| `--log-level LEVEL` | `DEBUG` / `INFO` / `WARNING` / `ERROR`（既定: `INFO`）。ログは標準エラー出力に出す |
+オプションの一覧は [BACKEND.md の「CLI」](BACKEND.md#cli) を参照してください。
 
 例: `docker compose run --rm app uv run python -m briefbot --dry-run --log-level DEBUG`
 
@@ -68,12 +63,7 @@ docker compose run --rm app uv run python -m briefbot          # 実際に投稿
 
 ### テスト・Lint・型チェック
 
-```bash
-docker compose run --rm app uv run pytest                      # テスト（外部 API は呼ばない）
-docker compose run --rm app uv run ruff check .                # Lint
-docker compose run --rm app uv run ruff format .               # Format
-docker compose run --rm app uv run mypy src                    # 型チェック
-```
+コマンドは [CONTRIBUTING.md の「コミット前のチェック」](CONTRIBUTING.md#5-コミット前のチェック) を参照してください。
 
 ### 補足
 
