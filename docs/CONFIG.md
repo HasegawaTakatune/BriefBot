@@ -23,7 +23,7 @@
 - `feeds.yaml` で `genres.yaml` に定義されていないジャンルを指定するとエラーです
 - 追跡対象（`topics.yaml`）が 1 件以上あるのに、`genres.yaml` に `lang-framework` がないとエラーです
 
-ローカルで設定を検証するには、ドライランを実行します（`docker compose run --rm app`。[DOCKER.md](DOCKER.md)）。
+ローカルでは、Gemini API を使わずに設定だけを検証できます（[DOCKER.md の「設定ファイルの検証」](DOCKER.md#設定ファイルconfigyamlの検証)）。
 
 ---
 
@@ -137,7 +137,8 @@ feeds:
 1. フィードの URL がブラウザで XML として開けること、記事に公開日時（`pubDate` / `published` / `updated` など）とリンクがあることを確認する（ないと記事を拾えない）
 2. 1 つのジャンルの記事しか載らないフィードは固定ジャンル、複数のジャンルが混ざるフィードは `auto` にする
 3. `feeds.yaml` の該当ジャンルの節に 1 行追加する
-4. ドライランで記事が拾われることを確認し、PR を作る
+4. ローカルで設定を検証する（[DOCKER.md](DOCKER.md#設定ファイルconfigyamlの検証)）
+5. ブランチをプッシュし、GitHub Actions の `news-digest` をそのブランチで手動実行（`dry_run` にチェック）して、記事が拾われることを確認してから PR を作る
 
 - 同じ URL が `feeds.yaml` と `topics.yaml` の両方から生まれた場合は 1 つにまとめます（`auto` より固定ジャンルを優先）
 - 取得に失敗したフィードは警告してスキップするだけで、実行は止まりません

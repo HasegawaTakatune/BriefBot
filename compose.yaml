@@ -1,7 +1,7 @@
 # ローカル開発用。使い方は docs/DOCKER.md を参照。例:
 #   docker compose build
 #   docker compose run --rm app uv run pytest   # テスト
-#   docker compose run --rm app                 # ドライラン
+#   docker compose run --rm app bash            # シェルに入る（Gemini API は使わない）
 #   docker compose run --rm claude              # コンテナ内で Claude Code を起動
 services:
   # BriefBot の実行・テスト用

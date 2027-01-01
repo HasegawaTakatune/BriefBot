@@ -22,6 +22,7 @@ inclusion: always
 ## 技術選定の方針
 - 言語は Python、パッケージ管理は uv を使う
 - 開発・テストは Docker コンテナ内で行う（PC に Python・uv は入れない）。本番の GitHub Actions では Docker を使わず uv を直接使う
+- ローカルの開発では Gemini API を使わない（API キーも不要）。実際の Gemini を使う動作確認は GitHub Actions の手動実行（ドライラン）で行う
 - Gemini API は無料枠の範囲内で利用する。呼び出し回数を増やす変更では、記事をまとめて送ることを前提にする
 - Discord への通知は Webhook で行う（Bot は使わない）
 - 常駐サーバーや外部のデータベースは持たない

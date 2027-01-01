@@ -10,7 +10,7 @@ GitHub Actions で毎日 **JST 6:00 / 18:00 ごろ** に届くよう実行しま
 | ドキュメント | 内容 |
 |---|---|
 | [docs/SETUP.md](docs/SETUP.md) | システム稼働のためのセットアップ手順（Gemini API キー・Discord Webhook・GitHub Secrets・動作確認）と稼働後の運用 |
-| [docs/DOCKER.md](docs/DOCKER.md) | Docker 環境のセットアップ手順（コンテナでの実行・テスト、コンテナ内での Claude Code の利用） |
+| [docs/DOCKER.md](docs/DOCKER.md) | Docker 環境のセットアップ手順（コンテナでの実行・テスト、GitHub との連携、コンテナ内での Claude Code・VS Code の利用） |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | アーキテクチャ（システム構成・環境・言語・使用ツール・ディレクトリとモジュールの構成） |
 | [docs/BACKEND.md](docs/BACKEND.md) | バックエンド仕様（GitHub Actions での実行・処理の流れ・Gemini API の呼び出しとエラー処理） |
 | [docs/FRONTEND.md](docs/FRONTEND.md) | フロントエンド仕様（Discord への投稿内容・メッセージの組み立て・投稿時の挙動・ドライラン） |

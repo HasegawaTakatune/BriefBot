@@ -16,6 +16,7 @@ __pycache__/
 Thumbs.db
 .vscode/*
 !.vscode/settings.json
+!.vscode/extensions.json
 .idea/
 
 # 通知履歴（実行時に生成。GitHub Actions ではキャッシュで引き継ぐ）
